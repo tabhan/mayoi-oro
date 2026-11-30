@@ -91,9 +91,9 @@ test("#[Layout]: the layout update folder named after the action's route", async
   // A route no theme has a folder for.
   assert.deepEqual(await def(FRONT, "#[Layout]", 3), []);
   assert.match(await hover(FRONT, "#[Layout]", 3), /route `acme_catalog_frontend_brand_index`\n\nNo theme has a layout update folder of that name\./);
-  // #[Layout(action: 'x')] adds the folders named after the action.
-  assert.deepEqual(await def(FRONT, "#[Layout(action", 3), [FOLDER + "/layout.yml:1", FOLDER + "/brand.html.twig:1"]);
-  assert.match(await hover(FRONT, "#[Layout(action", 3), /^\*\*layout\*\* of route `acme_catalog_frontend_brand_preview`, `acme_catalog_frontend_brand_view`\n- theme `default`/);
+  // #[Layout(action: 'x')], here over several lines, adds the folders named after the action.
+  assert.deepEqual(await def(FRONT, "#[Layout(", 3, 1), [FOLDER + "/layout.yml:1", FOLDER + "/brand.html.twig:1"]);
+  assert.match(await hover(FRONT, "#[Layout(", 3, 1), /^\*\*layout\*\* of route `acme_catalog_frontend_brand_preview`, `acme_catalog_frontend_brand_view`\n- theme `default`/);
   // Only the attribute: not the import, not Layout::class.
   assert.equal(targetAt(FRONT, "Attribute\\Layout;", 11).t, null);
   assert.equal(targetAt(FRONT, "Layout::class", 2).t, null);

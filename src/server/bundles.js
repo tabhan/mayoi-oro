@@ -29,7 +29,8 @@ function layoutTarget(text, pos, index) {
   if (!fn || !cls) return null;
   const ns = php.imports(text).ns;
   const controller = (ns ? ns + "\\" : "") + cls[1] + "::" + fn[1];
-  const action = /\baction\s*:\s*['"]([\w.\-]+)['"]/.exec(line.slice(m.index));
+  // The attribute's arguments, which may run over several lines, up to the method.
+  const action = /^Layout\s*\([^)]*?\baction\s*:\s*['"]([\w.\-]+)['"]/.exec(lines.slice(pos.line, pos.line + 12).join("\n").slice(m.index));
   return { kind: "layout.route", controller, action: action ? action[1] : null,
     routes: [...new Set(index.routesOf(controller).map((r) => r.id))] };
 }

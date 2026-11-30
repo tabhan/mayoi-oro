@@ -176,7 +176,7 @@ function phpTarget(text, pos) {
     }
   }
   // #[Template] / @Template without a name: the template guessed from the action below it.
-  const tpl = /^\s*(#\[|\/?\*+\s*@|@)/.test(line) ? /(?<![\w$'"])Template\b(?!\s*\(\s*(?:template\s*:\s*)?['"]|::)/.exec(line) : null;
+  const tpl = /^\s*(#\[|(\/?\*+\s*)?@\s*(?:[\w\\]+\\)?Template\b)/.test(line) ? /(?<![\w$'"])Template\b(?!\s*\(\s*(?:template\s*:\s*)?['"]|::)/.exec(line) : null;
   if (tpl) {
     const s = tpl.index;
     const next = /\bfunction\s+&?\s*(\w+)\s*\(/.exec(text.split("\n").slice(pos.line).join("\n"));

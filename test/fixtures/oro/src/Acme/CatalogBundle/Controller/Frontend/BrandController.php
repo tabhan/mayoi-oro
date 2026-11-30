@@ -22,7 +22,9 @@ class BrandController
     }
 
     #[Route('/brands/preview', name: 'acme_catalog_frontend_brand_preview')]
-    #[Layout(action: 'acme_catalog_frontend_brand_view')]
+    #[Layout(
+        action: 'acme_catalog_frontend_brand_view'
+    )]
     public function previewAction(): array
     {
         return [];
