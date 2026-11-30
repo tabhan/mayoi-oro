@@ -38,8 +38,11 @@ mayoi plugin install tabhan/mayoi-symfony
 mayoi plugin install tabhan/mayoi-oro
 ```
 
-To update: `mayoi plugin update tabhan-php`. A plugin installed with `@v1.0.0` stays on that tag. Install
-without a tag to follow the main branch.
+Installed this way, `mayoi plugin update tabhan-php` brings the latest release: the `main` branch only ever holds
+released versions. Other choices:
+
+- `mayoi plugin install tabhan/mayoi-php@v1.0.0` stays on that release; `update` does not move it.
+- `mayoi plugin install tabhan/mayoi-php@develop` follows the development branch, which may be unstable.
 
 ## Settings
 

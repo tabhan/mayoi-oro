@@ -54,7 +54,10 @@ Decided requirements (see README for user-facing detail):
 - Develop with `mayoi plugin dev` from the repo root; it reloads on save.
 - Test against a real OroCommerce project, checking the feature in the editor, not only that the manifest loads.
 - Check plugin errors under **Plugins → Show Plugin Log**.
-- Release with Git tags (`v1.0.0`); users install with `mayoi plugin install tabhan/<repo>@<tag>`.
+- Branches: `main` (GitHub default) holds releases only; day-to-day commits go to `develop`. Mayoi has no
+  "latest release": `mayoi plugin install`/`update` without a ref take the default branch's head, so keeping
+  `main` at the last release makes plain installs follow releases. Same rule for all three plugins.
+- Release: merge `develop` into `main` (fast-forward), bump `version` in `plugin.json`, tag `vX.Y.Z`, push both.
 - Ask before creating the GitHub repo or pushing.
 
 ## Commits
