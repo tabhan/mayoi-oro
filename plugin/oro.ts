@@ -22,7 +22,7 @@ const counted = new Map<string, unknown>(); // index file -> the items last coun
 function count(name: string, types: string[], items: Item[]) {
   if (counted.get(name) === items) return;
   counted.set(name, items);
-  const old = storage.get<{ [type: string]: number }>(COUNTS, { folder: true }) || {};
+  const old = storage.get<Record<string, number>>(COUNTS, { folder: true }) || {};
   const now = Object.assign({}, old, countTypes(items, types));
   if (JSON.stringify(now) !== JSON.stringify(old)) storage.set(COUNTS, now, { folder: true });
 }
@@ -64,9 +64,9 @@ commands.register(PREFIX + ".goToOroSymbol", async () => {
     return;
   }
   const sources = sourcesFor(kind.type);
-  const read = await indexFiles<Item[]>(at, sources.map((s: { name: string; make: (data: unknown) => Item[] }) => ({ name: s.name, as: "definitions", make: s.make })));
+  const read = await indexFiles(at, sources.map((s: any) => ({ name: s.name, as: "definitions", make: s.make })));
   if (!read) return;
-  sources.forEach((s: { name: string; types: string[] }, i: number) => count(s.name, s.types, read[i]));
+  sources.forEach((s: any, i: number) => count(s.name, s.types, read[i]));
   let items: Item[] = read.length === 1 ? read[0] : ([] as Item[]).concat(...read);
   if (kind.type !== ALL) items = items.filter((s) => s.type === kind.type);
   if (!items.length) { await none(); return; }
