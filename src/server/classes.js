@@ -1,0 +1,105 @@
+// classes.json in the storage folder, for class pickers: every class file Composer's
+// autoload reaches, in the project and the vendor directory. A file's name gives its
+// class (PSR-4, PSR-0), so no file is read; the class map adds the rest.
+// {psr4: [[prefix, dir, [names]]], map: [[class, file]]}: a PSR-4 class is prefix + name
+// with backslashes, in dir/name.php. Paths are relative to the project when inside it.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { parseMap } = require("./composer");
+
+const CLASS_FILE = /^[A-Z]\w*\.php$/;
+const SKIP = new Set(["node_modules", "Resources"]);
+const tick = () => new Promise((r) => setImmediate(r));
+
+// Names ("Sub/Name") of the class files under dir, leaving out the folders in stop.
+async function walk(dir, stop, out) {
+  const todo = [[dir, "", 0]];
+  let n = 0;
+  while (todo.length) {
+    const [d, rel, depth] = todo.pop();
+    let ents;
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { continue; }
+    for (const e of ents) {
+      if (e.isFile()) { if (CLASS_FILE.test(e.name)) out.push(rel + e.name.slice(0, -4)); continue; }
+      if (e.name.startsWith(".") || SKIP.has(e.name) || depth > 24) continue;
+      const p = path.join(d, e.name);
+      if (stop.has(p)) continue;
+      if (e.isDirectory()) todo.push([p, rel + e.name + "/", depth + 1]);
+      else if (e.isSymbolicLink()) {
+        let st = null;
+        try { st = fs.statSync(p); } catch (x) { /* dangling */ }
+        if (st && st.isDirectory()) todo.push([p, rel + e.name + "/", depth + 1]);
+        else if (st && st.isFile() && CLASS_FILE.test(e.name)) out.push(rel + e.name.slice(0, -4));
+      }
+    }
+    if (++n % 300 === 0) await tick(); // keep answering requests
+  }
+  return out;
+}
+
+async function list(index) {
+  const al = index.autoload;
+  const relp = (f) => { const r = path.relative(index.root, f); return r.startsWith("..") ? f : r.split(path.sep).join("/"); };
+  const roots = new Set();
+  for (const dirs of al.psr4.values()) for (const d of dirs) roots.add(path.resolve(d));
+  const psr4 = [], seen = new Set();
+  for (const [prefix, dirs] of al.psr4) {
+    for (const d of dirs) {
+      const dir = path.resolve(d);
+      const stop = new Set(roots);
+      stop.delete(dir);
+      const names = (await walk(dir, stop, [])).sort();
+      if (!names.length) continue;
+      for (const n of names) seen.add(path.join(dir, n + ".php"));
+      psr4.push([prefix, relp(dir), names]);
+    }
+  }
+  psr4.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : 1));
+  const map = [];
+  const add = (cls, file) => { if (!seen.has(file)) { seen.add(file); map.push([cls, relp(file)]); } };
+  // PSR-0: the whole class name is the path below the folder, with _ as a separator too.
+  const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch (e) { return null; } };
+  const cdir = path.join(al.vendor, "composer");
+  for (const [prefix, dirs] of parseMap(read(path.join(cdir, "autoload_namespaces.php")), al.vendor, index.root)) {
+    for (const d of dirs) {
+      for (const n of await walk(path.resolve(d), new Set(), [])) {
+        const cls = [n.split("/").join("\\"), n.split("/").join("_")].find((c) => c.startsWith(prefix));
+        if (cls) add(cls, path.join(path.resolve(d), n + ".php"));
+      }
+    }
+  }
+  for (const [cls, files] of parseMap(read(path.join(cdir, "autoload_classmap.php")), al.vendor, index.root)) add(cls, path.resolve(files[0]));
+  map.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return { psr4, map };
+}
+
+const count = (l) => l.map.length + l.psr4.reduce((n, p) => n + p[2].length, 0);
+
+// Writes dir/classes.json when its content changed. Several servers share the
+// folder: one lists at a time (classes.lock), and with since (a time in ms)
+// a list another server wrote after it is taken as this one's.
+async function write(index, dir, since) {
+  const file = path.join(dir, "classes.json"), lock = path.join(dir, "classes.lock");
+  const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0; } };
+  for (let i = 0; i < 300 && Date.now() - mtime(lock) < 60000; i++) await new Promise((r) => setTimeout(r, 200)); // another server is listing
+  if (since && mtime(file) >= since) return false;
+  try { fs.writeFileSync(lock, String(process.pid)); } catch (e) { return false; }
+  try {
+    const t = Date.now();
+    const l = await list(index);
+    const text = JSON.stringify(l);
+    let old = null;
+    try { old = fs.readFileSync(file, "utf8"); } catch (e) { /* none yet */ }
+    if (old === text) return false;
+    const tmp = file + "." + process.pid + ".tmp";
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, file);
+    index.log("listed " + count(l) + " classes in " + (Date.now() - t) + " ms");
+    return true;
+  } finally {
+    try { fs.unlinkSync(lock); } catch (e) { /* gone */ }
+  }
+}
+
+module.exports = { list, write, count };
