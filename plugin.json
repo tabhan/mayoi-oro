@@ -92,7 +92,11 @@
       },
       "openFileExcludes": {
         "type": "array",
-        "default": [],
+        "default": [
+          "var",
+          "public/media",
+          "public/bundles"
+        ],
         "description": "Glob patterns (relative to the folder) left out of Open File and Open PHP Class, such as public/media or vendor/**/docs"
       }
     },
