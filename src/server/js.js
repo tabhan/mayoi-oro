@@ -5,7 +5,8 @@
 const fs = require("fs");
 const path = require("path");
 const { scalarAt } = require("./cursor");
-const { lineStarts } = require("./text");
+const { lineStarts, positionAt } = require("./text");
+const { readText, MAX_LINE, MAX_SIZE } = require("./files");
 
 // The quoted string around the cursor: {text, line, character (of its first
 // character), before (the source in front of its quote)}, or null.
@@ -41,16 +42,20 @@ function target(text, pos) {
 // ---- Names a module gave: import bindings and what hangs on them ----
 
 const ID = "[A-Za-z_$][\\w$]*";
-const IMPORT = new RegExp("(?<![.\\w$])import\\s+([^'\";]*?)\\s*from\\s*(['\"])([^'\"\\n]+)\\2", "g");
-const REQUIRE = new RegExp("(?<![.\\w$])(?:const|let|var)\\s+(" + ID + "|\\{[^}]*\\})\\s*=\\s*require\\(\\s*(['\"])([^'\"\\n]+)\\2\\s*\\)", "g");
-const AMD = new RegExp("(?<![.\\w$])define\\s*\\(\\s*(?:" + STR + "\\s*,\\s*)?\\[([^\\]]*)\\]\\s*,\\s*function\\s*\\(([^)]*)\\)", "g");
+// Each of these ends where its statement cannot go on (a quote or semicolon, a bracket), so
+// that a file of statements that never close costs one pass, not one pass per statement.
+// IMPORT matches an import without "from" too (groups 2 and 3 empty): the search goes on after it.
+const IMPORT = new RegExp("(?<![.\\w$])import\\s+([^'\";]*?)(?:from\\s*(['\"])([^'\"\\n]+)\\2|(?=['\";])|$)", "g");
+const REQUIRE = new RegExp("(?<![.\\w$])(?:const|let|var)\\s+(" + ID + "|\\{[^{}=;(]{0,2000}\\})\\s*=\\s*require\\(\\s*(['\"])([^'\"\\n]+)\\2\\s*\\)", "g");
+const AMD = new RegExp("(?<![.\\w$])define\\s*\\(\\s*(?:" + STR + "\\s*,\\s*)?\\[([^\\][]{0,20000})\\]\\s*,\\s*function\\s*\\(([^()]{0,5000})\\)", "g");
 
 // The bindings of a file's imports: local name -> {module, name ("default", "*" or the
 // exported name), line, endLine (of the statement)}.
 function imports(text) {
   const out = new Map();
-  if (text.length > 500000) return out; // a bundle, not a source file
-  const lineOf = (off) => { let n = 0; for (let i = text.indexOf("\n"); i >= 0 && i < off; i = text.indexOf("\n", i + 1)) n++; return n; };
+  if (text.length > MAX_SIZE) return out; // a bundle, not a source file
+  let starts = null;
+  const lineOf = (off) => positionAt(starts || (starts = lineStarts(text)), off).line;
   const add = (local, module, name, m) => {
     if (local && !out.has(local)) out.set(local, { module, name, line: lineOf(m.index), endLine: lineOf(m.index + m[0].length) });
   };
@@ -64,6 +69,7 @@ function imports(text) {
   let m;
   IMPORT.lastIndex = 0;
   while ((m = IMPORT.exec(text))) {
+    if (!m[3]) continue;
     let c = m[1].replace(/^type\s+(?=[\w${*])/, "");
     const braces = /\{([^}]*)\}/.exec(c);
     if (braces) { named(braces[1], m, m[3]); c = c.replace(braces[0], ""); }
@@ -104,7 +110,7 @@ const escapeRe = (s) => s.replace(/[$()*+.?[\\\]^{|}]/g, "\\$&");
 
 // Where name is declared in a module's text (const, let, var, function, class): its line, or -1.
 function declarationOf(lines, name) {
-  const re = new RegExp("^\\s*(?:export\\s+)?(?:default\\s+)?(?:(?:const|let|var)\\s+(?:[^=;]*,\\s*)?|(?:async\\s+)?function\\s*\\*?\\s*|class\\s+)" + escapeRe(name) + "(?![\\w$])");
+  const re = new RegExp("^\\s*(?:export\\s+)?(?:default\\s+)?(?:(?:const|let|var)\\s+(?:[^=;]*,\\s*)?|(?:async\\s+)?function\\s*(?:\\*\\s*)?|class\\s+)" + escapeRe(name) + "(?![\\w$])");
   return lines.findIndex((l) => re.test(l));
 }
 
@@ -112,14 +118,15 @@ function declarationOf(lines, name) {
 // name) means, with member the line that defines that member of it: {line, character}.
 // A default export of an identifier is followed to the identifier's declaration.
 function exported(text, name, member) {
-  const lines = text.split("\n");
+  // A longer line is minified code: no declaration is looked for in it.
+  const lines = text.split("\n").map((l) => (l.length > MAX_LINE ? "" : l));
   const at = (i, word) => ({ line: Math.max(i, 0), character: i >= 0 && word ? Math.max(lines[i].indexOf(word), 0) : 0, found: i >= 0 });
   let decl = -1, ident = null;
   if (name === "default") {
     // export default X; module.exports = X; else an AMD factory's last "return X;"
     for (const how of ["export\\s+default|module\\.exports\\s*=", "return"]) {
       for (let i = lines.length - 1; i >= 0 && decl < 0; i--) {
-        const m = new RegExp("^\\s*(?:" + how + ")\\s+(" + ID + ")\\s*;?\\s*$").exec(lines[i]);
+        const m = new RegExp("^\\s*(?:" + how + ")\\s+(" + ID + ")\\s*(?:;\\s*)?$").exec(lines[i]);
         if (m && !/^(function|class|new|true|false|null|undefined|this)$/.test(m[1])) { const d = declarationOf(lines, m[1]); if (d >= 0) { decl = d; ident = m[1]; } }
       }
       if (decl >= 0 || lines.some((l) => /^\s*(export\s+default\b|module\.exports\s*=)/.test(l))) break;
@@ -131,7 +138,7 @@ function exported(text, name, member) {
     decl = lines.findIndex((l) => re.test(l));
     if (decl < 0) {
       // export {local as name}
-      const m = new RegExp("export\\s*\\{[^}]*?(?:(" + ID + ")\\s+as\\s+)?(?<![\\w$])" + escapeRe(name) + "\\s*[,}]").exec(text);
+      const m = new RegExp("export\\s*\\{[^{}]{0,5000}?(?:(?<![\\w$])(" + ID + ")\\s+as\\s+)?(?<![\\w$])" + escapeRe(name) + "\\s*[,}]").exec(text);
       if (m) { ident = m[1] || name; decl = declarationOf(lines, ident); }
     }
   }
@@ -139,7 +146,7 @@ function exported(text, name, member) {
   // The member: a property or method of the exported object or class (also of X.extend({...})),
   // X.member = or X.prototype.member =. The outermost one after the declaration wins.
   const mem = escapeRe(member);
-  const prop = new RegExp("^(\\s*)(?:(?:static|async|get|set)\\s+)*\\*?\\s*(?:" + mem + "\\s*(?::|\\([^)]*\\)\\s*\\{|=\\s*(?:async\\s*)?(?:function|\\())|['\"]" + mem + "['\"]\\s*:)");
+  const prop = new RegExp("^(\\s*)(?:(?:static|async|get|set)\\s+)*(?:\\*\\s*)?(?:" + mem + "\\s*(?::|\\([^)]*\\)\\s*\\{|=\\s*(?:async\\s*)?(?:function|\\())|['\"]" + mem + "['\"]\\s*:)");
   const assign = new RegExp("^(\\s*)" + ID + "(?:\\.prototype)?\\." + mem + "\\s*=");
   let best = -1, indent = Infinity;
   for (let pass = 0; pass < 2 && best < 0; pass++) {
@@ -161,7 +168,7 @@ function load(base) { return pick(base, FILE) || entry(base) || pick(base, INDEX
 // The entry of a package folder: its package.json's main or module.
 function entry(dir) {
   try {
-    const j = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+    const j = JSON.parse(readText(path.join(dir, "package.json")));
     for (const k of ["main", "module"]) {
       const f = typeof j[k] === "string" ? pick(path.join(dir, j[k]), FILE.concat(INDEX)) : null;
       if (f) return f;

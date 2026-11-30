@@ -386,9 +386,17 @@ mayoi plugin dev         # load the plugin from this folder; it reloads on save
 ```
 
 Mayoi runs each server's resolver as `node -e` on the machine where the folder is, so it also runs on SSH hosts.
-The resolver is tabhan-php's `src/resolve.js`, the bundled `src/server/` (compressed) and `src/symfony.js`. It writes
-the server script to the storage folder and starts it: `php` as a proxy in front of Intelephense, `yaml` and `xml`
-as their own servers.
+The resolver is tabhan-php's `src/resolve.js`, the bundled `src/server/` (compressed) and `src/symfony.js`. It is
+passed in arguments of 24,000 characters that a one-line script joins, because Linux limits one argument to
+128 KiB. It writes the server script to the storage folder and starts it: `php` as a proxy in front of
+Intelephense, `yaml` and `xml` as their own servers.
+
+The servers answer from an index that they build when they start (the log says `indexed … config files`). They
+keep what each file held in `index-<hash>.json` in the storage folder, so a later start reads only the files that
+changed. No request waits for the index: until it is there, the Symfony answers are missing and PHP and JavaScript
+answers come from Intelephense and typescript-language-server alone. When one of those two ends, the proxy starts
+it again once and says so in the plugin log; when it ends again, only the Symfony answers remain until you restart
+the server from **Plugins → Show Language Servers**.
 
 Changes of tabhan-php are merged from its repository: `git fetch upstream && git merge upstream/develop`, then
 `node scripts/build.mjs`. Plugin errors are under **Plugins → Show Plugin Log**.

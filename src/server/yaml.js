@@ -3,8 +3,11 @@
 // service files are written, and reads inline { } maps shallowly.
 "use strict";
 const php = require("./php");
+const { memo } = require("./files");
 
-const KEY = /^(\s*)(-\s+)?("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#'"{[\-][^#]*?|-[^\s#][^#]*?)\s*:(?=\s|$)(.*)$/;
+// The key is group 3, with the blanks before its colon (callers trim it): a blank-eating
+// part of its own before the colon would be tried from every place of a long run of blanks.
+const KEY = /^(\s*)(-\s+)?("(?:[^"\\]|\\.)*"\s*|'(?:[^']|'')*'\s*|[^\s#'"{[\-][^#]*?|-[^\s#][^#]*?):(?=\s|$)(.*)$/;
 
 function unquote(s) {
   if (s.startsWith('"')) { try { return JSON.parse(s); } catch (e) { return s.slice(1, -1); } }
@@ -23,8 +26,10 @@ function stripComment(s) {
   return s;
 }
 
-// Each meaningful line: {line, indent, key, keyCol, value, valueCol, dash}.
-function lines(text) {
+// Each meaningful line: {line, indent, key, keyCol, value, valueCol, dash}. The same text
+// is read by several modules: the last few results are kept, and must not be changed.
+const lines = memo(readLines);
+function readLines(text) {
   const out = [];
   const src = text.split("\n");
   let block = -1; // indent of a block scalar's key, while inside it
@@ -92,7 +97,7 @@ function inlineMap(value, col) {
   if (!value.startsWith("{")) return out;
   const close = value.lastIndexOf("}");
   for (const it of flowItems(value.slice(1, close < 0 ? undefined : close), col + 1)) {
-    const m = /^([^:]+?)\s*:\s*(.*)$/.exec(it.text);
+    const m = /^([^:]+?):\s*(.*)$/.exec(it.text);
     if (m) out[unquote(m[1].trim())] = { value: m[2], col: it.col + it.text.indexOf(m[2], m[1].length) };
   }
   return out;
@@ -100,9 +105,12 @@ function inlineMap(value, col) {
 
 const ATTRS = ["class", "alias", "parent", "decorates", "resource", "namespace", "exclude", "factory"];
 
-// Ancestors of every line in one pass (a stack of key lines).
+// Ancestors of every line in one pass (a stack of key lines); kept per result of lines().
+const ancestorsOf = new WeakMap();
 function allAncestors(ls) {
+  if (ancestorsOf.has(ls)) return ancestorsOf.get(ls);
   const out = [], stack = [];
+  ancestorsOf.set(ls, out);
   for (const l of ls) {
     const cur = l.dash ? l.dashCol : l.indent;
     while (stack.length && stack[stack.length - 1].indent >= cur) stack.pop();

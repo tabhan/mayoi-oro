@@ -2,6 +2,7 @@
 "use strict";
 const php = require("./php");
 const { lineStarts, positionAt } = require("./text");
+const { memo } = require("./files");
 
 const ATTR = /([\w:.-]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
 
@@ -12,18 +13,33 @@ function decode(s) {
   }).replace(/&(lt|gt|amp|quot|apos);/gi, (m, e) => ({ lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" })[e.toLowerCase()]);
 }
 
+const TAG = /<(\/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/y;
+// What is no element, with where it ends: each is skipped with one search, and one that
+// never ends takes the rest of the text (a pattern would look for its end from every "<").
+const SKIP = [["<!--", "-->"], ["<![CDATA[", "]]>"], ["<?", "?>"], ["<!", ">"]];
+
 // Every element tag: {name, attrs: {k: {value, offset, length}}, offset, end, parent, close, selfClose}.
-function tags(text) {
+// The same text is read by several modules: the last few results are kept, and must not be changed.
+const tags = memo(readTags);
+function readTags(text) {
   const out = [], stack = [];
-  const re = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!(?!--)[^>]*>|<(\/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
-  let m;
-  while ((m = re.exec(text))) {
-    if (!m[2]) continue;
+  for (let i = text.indexOf("<"); i >= 0; i = text.indexOf("<", i)) {
+    const skip = SKIP.find((x) => text.startsWith(x[0], i));
+    if (skip) {
+      const end = text.indexOf(skip[1], i + skip[0].length);
+      if (end < 0) break;
+      i = end + skip[1].length;
+      continue;
+    }
+    TAG.lastIndex = i;
+    const m = TAG.exec(text);
+    if (!m) { i++; continue; }
+    i += m[0].length;
     if (m[1]) {
       const open = out[out.length - 1];
       if (open && !open.close && open.name === m[2] && !open.selfClose) { open.text = decode(text.slice(open.end, m.index).trim()); open.textEnd = true; }
-      const i = stack.lastIndexOf(m[2]);
-      if (i >= 0) stack.length = i;
+      const j = stack.lastIndexOf(m[2]);
+      if (j >= 0) stack.length = j;
       out.push({ name: m[2], close: true, offset: m.index, end: m.index + m[0].length, attrs: {} });
       continue;
     }

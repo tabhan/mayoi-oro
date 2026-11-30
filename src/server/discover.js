@@ -4,6 +4,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const { readText } = require("./files");
 
 const SKIP = new Set([".git", ".svn", "node_modules", "Tests", "tests", "Test", "test", "Fixtures", "fixtures",
   "public", "translations", "views", "templates", "doc", "docs", "assets", "var", ".mayoi", "bin", "Migrations"]);
@@ -52,7 +53,7 @@ async function configFiles(dir, out, depth, dirs) {
 // Bundles named in config/bundles.php (class names).
 function bundlesPhp(root) {
   try {
-    const t = fs.readFileSync(path.join(root, "config/bundles.php"), "utf8");
+    const t = readText(path.join(root, "config/bundles.php")) || "";
     return [...t.matchAll(/([\w\\]+)::class\s*=>/g)].map((m) => m[1].replace(/^\\/, ""));
   } catch (e) { return []; }
 }

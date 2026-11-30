@@ -108,7 +108,7 @@ test("a file comes before a folder of the same name; a package's main before its
 test("resolver: without typescript-language-server the server runs on its own", () => {
   const r = runServerResolver(ID, root, { javascriptPath: "no-such-typescript-language-server" });
   assert.match(r.command, /node$/);
-  assert.deepEqual(r.args.slice(1), ["javascript", root]);
+  assert.deepEqual(r.args.slice(-2), ["javascript", root]);
   assert.equal(r.env.TABHAN_SYMFONY_UPSTREAM, undefined);
 });
 

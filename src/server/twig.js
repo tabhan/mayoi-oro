@@ -6,6 +6,7 @@ const path = require("path");
 const php = require("./php");
 const yaml = require("./yaml");
 const { lineStarts, positionAt } = require("./text");
+const { readText, pacer, MAX_LINE } = require("./files");
 
 const STR = "'((?:[^'\\\\]|\\\\.)*)'|\"((?:[^\"\\\\]|\\\\.)*)\"";
 const unesc = (s) => s.replace(/\\(['"\\])/g, "$1");
@@ -76,23 +77,25 @@ function namesOf(index, file) {
 
 // Every template file with its name, for pickers: [[name, file relative to the project]],
 // sorted; a template that is overridden is listed once per file, the one Twig loads first.
-function list(index) {
+async function list(index) {
   const seen = new Set(), out = [];
   const bundles = path.join(index.root, "templates/bundles");
-  const walk = (dir, prefix, depth) => {
+  const pause = pacer();
+  const walk = async (dir, prefix, depth) => {
     let ents;
-    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
     for (const e of ents) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (depth > 0 && e.name !== "node_modules" && p !== bundles) walk(p, prefix + e.name + "/", depth - 1); }
+      if (e.isDirectory()) { if (depth > 0 && e.name !== "node_modules" && p !== bundles) await walk(p, prefix + e.name + "/", depth - 1); }
       else if (e.name.endsWith(".twig") && !seen.has(p)) {
         seen.add(p);
         const r = path.relative(index.root, p);
         out.push([prefix + e.name, r.startsWith("..") ? p : r.split(path.sep).join("/")]);
       }
     }
+    await pause();
   };
-  for (const r of roots(index)) walk(r.dir, r.prefix, 12);
+  for (const r of roots(index)) await walk(r.dir, r.prefix, 12);
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   return out.map((x, i) => [x, i]).sort((a, b) => cmp(a[0][0], b[0][0]) || a[1] - b[1]).map((x) => x[0]);
 }
@@ -102,9 +105,8 @@ function twigPaths(root, files) {
   const out = [];
   for (const f of files) {
     if (!/\/(config|app\/config)\/(packages\/(\w+\/)?)?(twig|config)[^/]*\.ya?ml$/.test(f)) continue;
-    let text;
-    try { text = fs.readFileSync(f, "utf8"); } catch (e) { continue; }
-    if (!/^twig\s*:/m.test(text)) continue;
+    const text = readText(f);
+    if (text === null || !/^twig\s*:/m.test(text)) continue;
     const ls = yaml.lines(text);
     const ancs = yaml.allAncestors(ls);
     ls.forEach((l, i) => {
@@ -182,7 +184,7 @@ function usages(text, twigFile) {
   const lines = text.split("\n");
   for (let line = 0; line < lines.length; line++) {
     const l = lines[line];
-    if (l.indexOf("'") < 0 && l.indexOf('"') < 0) continue;
+    if (l.length > MAX_LINE || l.indexOf("'") < 0 && l.indexOf('"') < 0) continue; // a longer line is minified or data
     for (const re of [/'((?:[^'\\]|\\.)*)'/g, /"((?:[^"\\]|\\.)*)"/g]) {
       let m;
       while ((m = re.exec(l))) {

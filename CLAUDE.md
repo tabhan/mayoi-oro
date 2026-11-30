@@ -55,6 +55,26 @@ Symfony features, so users install this plugin alone, never together with tabhan
   from index files are cached per file mtime (`fileCache`, 40 MB budget). One index build per storage folder is
   shared by all callers (`build`); no server is waited for unless a file of a server language was opened
   (`openedLanguages`); `reindex.done` may carry `<token> ok` / `<token> fail <message>` (plugin reads both forms).
+- Server speed and failures (decided 2026-12-01, after an audit; `test/robust.test.mjs` holds each rule):
+  - No request waits for the index: while it builds, a place that is nothing of ours is answered at once and any
+    other after 700 ms at the latest (own servers: null; proxies: the upstream's answer). `refresh` (the stat pass)
+    and Rebuild Index run behind the answers; Rebuild Index builds a second index and swaps it in.
+  - The proxies forward every message at once and in order, and work out our part beside it. Ours that stands
+    alone (a definition) answers at once; ours that joins (hover, references) answers alone after 2.5 s without the
+    upstream. A cancel is answered at once. An upstream that ends is started again once (initialize and the open
+    documents are sent again); after a second end the proxy stays with our own answers.
+  - `setOpen` only notes the text; the maps (read through getters) take it in at the next read, one file at a time
+    (`_apply`), at the file's place in the order of the files. Never loop over all files per change.
+  - `index.usages()` is one shared scan, kept per file (time and size; a document change reads that file alone; a
+    change of the names the index defines, `namesGen`, reads all again). A save is told to the other servers through
+    the storage folder's `changed` file.
+  - The storage folder also holds `index-<hash>.json` (the parse cache by file time and size; the first build of a
+    folder holds `index-<hash>.json.lock` and the other servers wait for its cache), `writer` (the lease of the one
+    server that writes the side files) and `classes.hash`.
+  - Files are read through `src/server/files.js` (`readText`, `readStat`: 2 MB cap checked before the read). Line
+    scanners skip lines over 2,000 characters; patterns use `[ \t]*` at line starts and no two adjacent
+    quantifiers that match the same characters.
+  - Servers run with `--max-semi-space-size=4` (about 100 MB less memory each).
 - JavaScript import following (decided 2026-12-01): a name an import gave, or a member of it, opens the module's
   declaration when typescript-language-server's answer is empty or stops at the import line (`js.importAt`,
   `js.exported`).
@@ -114,8 +134,13 @@ Symfony features, so users install this plugin alone, never together with tabhan
   colouring. No progress UI for language servers (server logs go to **Plugins → Show Plugin Log**).
 - `mayoi plugin install` takes one source per call.
 - One language server per language (`serverContrib(languageOf(d))`); `.yml`/`.yaml` are `yaml`, `.xml` is `xml`.
-- An SSH folder runs the resolver as one remote command line: keep each resolver well under 128 KiB (the server is
-  embedded brotli+base64 for this; currently ~32 KB).
+- Linux allows one argument 128 KiB (`MAX_ARG_STRLEN`; the whole command line 2 MB, macOS 1 MB). The resolver is
+  therefore cut into arguments of 24,000 characters that a one-line script joins (`BOOT`, `parts` in
+  `scripts/build.mjs`; `resolverArgs(mode)` in `plugin/launch.mjs` for the plugin's commands). Mayoi's stdin for a
+  resolver is its `{root, settings}` JSON, and the storage folder is empty on a first run, so the script can only
+  come in the arguments. A test keeps every argument under 32 KB.
+- Mayoi gives hover, definition and references 5 s, then sends `$/cancelRequest`; it debounces edits 300 ms into one
+  full-text `didChange`; it does not restart a server that ended (`cmd/mayoi/lsp.go`).
 - JS plugins run in moejs (no Node, no `require`); npm deps are bundled with `mayoi plugin pack`. JS plugins cannot
   see LSP messages.
 - Limitations are documented in the README; do not file upstream issues unless the user asks.

@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fixtureRepo, runServerResolver } from "./helpers.mjs";
 import { Client, places } from "./client.mjs";
-import { LAUNCHER, RESOLVER } from "../plugin/launch.mjs";
+import { LAUNCHER, RESOLVER, resolverArgs } from "../plugin/launch.mjs";
 import { classItems, declarationLine } from "../plugin/classes.mjs";
 
 const require = createRequire(import.meta.url);
@@ -94,10 +94,17 @@ test("Rebuild Index: a new token in the reindex file makes the server build ever
 
 test("mode index: the resolver and the server build the index files without a language server", async () => {
   const dir = fixtureRepo({ name: "symfony" });
-  const r = spawnSync("sh", ["-c", LAUNCHER, "tabhan-symfony", RESOLVER, "index"], { cwd: dir, input: JSON.stringify({ settings: {} }), encoding: "utf8" });
+  // The resolver as small arguments (resolverArgs), as the servers' own launch has it.
+  const args = resolverArgs("index");
+  for (const a of args) assert.ok(Buffer.byteLength(a) < 32 * 1024, "an argument of " + Buffer.byteLength(a) + " bytes");
+  assert.equal(args.slice(2).join(""), RESOLVER);
+  const r = spawnSync("sh", ["-c", LAUNCHER, "tabhan-symfony", ...args], { cwd: dir, input: JSON.stringify({ settings: {} }), encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
+  // As one argument it still runs, while it is under the system's limit for one.
+  const one = spawnSync("sh", ["-c", LAUNCHER, "tabhan-symfony", RESOLVER, "index"], { cwd: dir, input: JSON.stringify({ settings: {} }), encoding: "utf8" });
+  assert.equal(one.stdout, r.stdout, one.stderr);
   const launch = JSON.parse(r.stdout);
-  assert.equal(launch.args[1], "index");
+  assert.equal(launch.args.at(-2), "index");
   const b = spawnSync(launch.command, launch.args.concat("token-2"), { cwd: dir, encoding: "utf8", env: { ...process.env, ...launch.env } });
   assert.equal(b.status, 0, b.stderr);
   const read = (n) => readFileSync(join(dir, STORAGE, n), "utf8");
@@ -109,7 +116,7 @@ test("mode index: the resolver and the server build the index files without a la
 
 test("mode html: a server for a platform's templates; it has no answers of its own", async () => {
   const launch = runServerResolver("tabhan-symfony.yaml", root);
-  const c = new Client({ ...launch, args: [launch.args[0], "html", root] }, root);
+  const c = new Client({ ...launch, args: launch.args.map((a) => (a === "yaml" ? "html" : a)) }, root);
   try {
     const init = await c.initialize();
     assert.equal(init.serverInfo.name, "tabhan-symfony-html");
