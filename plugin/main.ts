@@ -75,7 +75,9 @@ export async function openFile() {
 }
 export const openFileCommand = commands.register(PREFIX + ".openFile", openFile);
 
-export const refreshFilesCommand = commands.register(PREFIX + ".refreshFiles", async () => {
+// Lists the folder's files again, now. Exported like openFile.
+export async function refreshFiles() {
   const root = await workspace.root();
   if (root) await window.progress("Listing files", () => loadOnce(root));
-});
+}
+export const refreshFilesCommand = commands.register(PREFIX + ".refreshFiles", refreshFiles);
