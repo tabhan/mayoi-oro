@@ -64,8 +64,8 @@ read.
   lists all its routes (name, methods, full path).
 - Hover on a route name shows its methods, full path, controller and where it is defined.
 - **Go to Route** (⌘⌥R, Ctrl+Alt+R) searches every route by name or path and opens its definition. It reads the
-  list the language servers write to `routes.json` in the storage folder, so open a PHP, YAML or XML file of the
-  project first.
+  list the language servers write to `routes.json` in the storage folder; when the list is not there yet, the
+  command builds the index first (see [Rebuild Index](#rebuild-index)).
 
 Routes added by loaders that run code (custom loader types, routes built in PHP, bundles that load their own
 routing files) are not known. Twig's `path()` is
@@ -105,7 +105,16 @@ The plugin brings the language server for JavaScript files (`.js`, `.mjs`, `.cjs
   `require([...])`. Relative names (`./x`, `../x`) resolve from the file; other names are looked up in
   `node_modules` from the file's folder up to the project. A loader prefix (`text!./x.html`) is ignored. When
   typescript-language-server has its own answer for such a name, its answer is used.
-- Without typescript-language-server, module names are all that works in JavaScript files. The server's line in
+- A **name a module gave** opens that module. Go to Definition on `settings` in `settings.getRate()`, where
+  `import settings from 'shop/settings'` (or `const settings = require(...)`, or an AMD `define([...], function(settings)`)
+  brought it, opens the module's file at the declaration behind its export: `export default settings;` is followed
+  to `const settings = {`. On a named import it opens the `export` of that name. On a member (`getRate`) it opens
+  the line that defines it in the module: a property or method of the exported object or class, also inside
+  `Base.extend({...})`, or `X.prototype.name =`. One level only: `a.b.c` resolves `b`, not `c`. Hover shows that
+  line. typescript-language-server's own answer is kept whenever it leaves the file; the plugin steps in when the
+  answer is empty or stops at the import line, which is what happens for module names only a bundler resolves.
+- Without typescript-language-server, module names and the names imports give are all that works in JavaScript
+  files. The server's line in
   **Plugins → Show Plugin Log** says so. Install it with `npm install -g typescript-language-server typescript`
   and restart the server from **Plugins → Show Language Servers**.
 
@@ -181,6 +190,40 @@ released versions. Other choices:
 
 - `mayoi plugin install tabhan/mayoi-symfony@v0.2.0` stays on that release; `update` does not move it.
 - `mayoi plugin install tabhan/mayoi-symfony@develop` follows the development branch, which may be unstable.
+
+## Go to Class
+
+**Go to Class** (⌘⌥O, Ctrl+Alt+O) lists every PHP class, interface, trait and enum Composer's autoload reaches, in
+the project and the vendor directory, and opens the file at the declaration. The label is the whole class name, so
+both the short name (`Mailer`) and a namespace (`Acme\Demo`) match.
+
+The list comes from file names, without reading the files: the PSR-4 and PSR-0 folders of
+`vendor/composer/autoload_psr4.php` and `autoload_namespaces.php` (a file whose name starts with a capital letter is
+a class; `Resources` and `node_modules` folders are skipped), plus the class map. The language servers write it to
+`classes.json` in the storage folder when they start, after a PHP file is saved, and on **Rebuild Index**. A class
+file added outside the editor shows up after one of those. On a project with 104,000 class files the list takes
+0.7 s to make and is 4.9 MB; the command reads it again only when it changed.
+
+## Rebuild Index
+
+**Rebuild Index** (⇧⌘;, Ctrl+Shift+;) makes the plugin's language servers build their index of bundles, config files,
+routes and classes again from nothing, and lists the files of **Open File** again. Use it after `composer install`,
+after switching branches, or when a new bundle or config folder is not found. A spinner shows in the status bar
+while it runs, and a notification says when it is done.
+
+A plugin command cannot send a language server a message, so the command writes a token to the `reindex` file of
+the storage folder. Every running server of the plugin watches that file, answers in `reindex.ack`, rebuilds, and
+writes the token to `reindex.done`. This works in SSH folders: the servers run on the host, and the command writes
+the file there.
+
+When no server answers within 3 s, because no PHP, YAML, XML, Twig or JavaScript file is open and Mayoi has started
+none, the command builds the index itself: it runs the servers' script once on the folder's machine, which writes the
+same files and ends. **Go to Route** and **Go to Class** do the same when their list is missing, so they work in a
+folder where no file was opened yet. A plugin cannot start a language server; those start when a file of their
+language opens.
+
+Intelephense keeps its own index of PHP code, which this command does not touch: see
+[How indexing works](#how-indexing-works).
 
 ## Open files in vendor
 
