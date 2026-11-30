@@ -1261,8 +1261,8 @@ build instead of starting another.
 
 How it works: a plugin command cannot send a language server a message, so the command writes a token to the
 `reindex` file of the storage folder (`.mayoi/tabhan-oro/`). Every running server of the plugin watches that file,
-answers in `reindex.ack`, builds its index from nothing, writes the lists again and puts the token and the result in
-`reindex.done`. In SSH folders the servers run on the host and the command writes the file there, so it works the
+answers in `reindex.ack`, builds its index from nothing, writes the lists again and puts the token in `reindex.done`,
+followed by `fail` and the reason when the build failed. In SSH folders the servers run on the host and the command writes the file there, so it works the
 same.
 
 Mayoi starts a language server only when a file of its language opens, and a plugin cannot start one. So when no
