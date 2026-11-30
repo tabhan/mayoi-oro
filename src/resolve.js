@@ -1,0 +1,148 @@
+// Mayoi language-server resolver for Intelephense.
+// Embedded into plugin.json by scripts/build.mjs; src/launch.sh finds node and runs it as `node -e <this>` on
+// the workspace's machine (local or SSH host). Reads {root, settings} on stdin
+// and prints one JSON launch description. Must not contain a dollar sign
+// followed by a brace: Mayoi would substitute it as a setting reference.
+const fs = require("fs");
+const path = require("path");
+const cp = require("child_process");
+
+// Intelephense's own default files.exclude; ours replaces it, so keep these.
+const DEFAULT_EXCLUDES = [
+  "**/.git/**", "**/.svn/**", "**/.hg/**", "**/CVS/**", "**/.DS_Store/**",
+  "**/node_modules/**", "**/bower_components/**", "**/vendor/**/{Tests,tests}/**",
+  "**/.history/**", "**/vendor/**/vendor/**",
+];
+const NO_GIT_EXCLUDES = ["var/cache/", "var/logs/", "public/bundles/", "public/media/"];
+const MAX_GIT_EXCLUDES = 2000;
+
+function git(root, args) {
+  try {
+    return cp.execFileSync("git", ["-C", root].concat(args), {
+      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 8000, maxBuffer: 64 << 20,
+    });
+  } catch (e) {
+    return null;
+  }
+}
+
+function trimSlashes(p) {
+  return p.replace(/^\.\//, "").replace(/\/+$/, "");
+}
+
+function vendorDir(root, env) {
+  if (env.COMPOSER_VENDOR_DIR) return trimSlashes(env.COMPOSER_VENDOR_DIR);
+  try {
+    const file = path.resolve(root, env.COMPOSER || "composer.json");
+    const dir = (JSON.parse(fs.readFileSync(file, "utf8")).config || {})["vendor-dir"];
+    if (typeof dir === "string" && dir) return trimSlashes(dir);
+  } catch (e) { /* no or unreadable composer.json */ }
+  return "vendor";
+}
+
+function isAncestorOrSame(dir, sub) {
+  return sub === dir || sub.startsWith(dir + "/");
+}
+
+// Paths relative to root that git ignores (directories end in "/"), minus the
+// vendor directory, anything inside it, and any directory that contains it.
+function gitIgnored(root, vendor) {
+  const out = git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]);
+  if (out === null) return null;
+  const vendorRel = path.isAbsolute(vendor) ? path.relative(root, vendor) : vendor;
+  return out.split("\0").filter(Boolean).filter((p) => {
+    const dir = p.endsWith("/");
+    if (!dir && !p.endsWith(".php")) return false;
+    const bare = trimSlashes(p);
+    return !isAncestorOrSame(vendorRel, bare) && !isAncestorOrSame(bare, vendorRel);
+  });
+}
+
+function toGlob(root, rel) {
+  const abs = path.join(root, rel).split(path.sep).join("/").replace(/[\\[\]{}()*?!]/g, "\\$&");
+  return rel.endsWith("/") ? abs.replace(/\/?$/, "/**") : abs;
+}
+
+function addCacheExclude(root, storage) {
+  const top = git(root, ["rev-parse", "--show-toplevel"]);
+  const out = git(root, ["rev-parse", "--git-path", "info/exclude"]);
+  if (top === null || out === null) return;
+  const rel = path.relative(fs.realpathSync(top.trim()), fs.realpathSync(storage));
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return;
+  const file = path.resolve(root, out.trim());
+  const line = "/" + rel.split(path.sep).join("/") + "/";
+  let text = "";
+  try { text = fs.readFileSync(file, "utf8"); } catch (e) { /* not there yet */ }
+  if (text.split(/\r?\n/).includes(line)) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, (text && !text.endsWith("\n") ? "\n" : "") + line + "\n");
+  } catch (e) { /* read-only repository: leave it */ }
+}
+
+function findProgram(name, dirs) {
+  if (name.includes("/") || name.includes("\\")) return name;
+  for (const dir of dirs) {
+    const p = path.join(dir, name);
+    try { fs.accessSync(p, fs.constants.X_OK); return p; } catch (e) { /* next */ }
+  }
+  return null;
+}
+
+function resolve(input, env) {
+  const root = input.root;
+  const s = input.settings || {};
+  const opt = (k, d) => (s[k] === undefined || s[k] === null || s[k] === "" ? d : s[k]);
+
+  // The editor's PATH may lack node's folder (nvm): look there too, return an
+  // absolute program, and put node's folder on the server's PATH for its
+  // `#!/usr/bin/env node` line.
+  const nodeDir = path.dirname(process.execPath);
+  const searchPath = [nodeDir].concat((env.PATH || "").split(path.delimiter)).filter(Boolean);
+  const name = opt("path", "intelephense");
+  const program = findProgram(name, searchPath) || name;
+  const args = opt("args", ["--stdio"]);
+  const maxMemory = Number(opt("maxMemory", 0));
+  const launchEnv = { PATH: searchPath.join(path.delimiter) };
+  if (maxMemory > 0) {
+    launchEnv.NODE_OPTIONS = ((env.NODE_OPTIONS || "") + " --max-old-space-size=" + Math.floor(maxMemory)).trim();
+  }
+
+  const storage = path.resolve(root, opt("storagePath", ".mayoi/tabhan-php"));
+  try { fs.mkdirSync(storage, { recursive: true }); } catch (e) { /* server reports it */ }
+  if (opt("autoExcludeCache", true)) addCacheExclude(root, storage);
+
+  let exclude = DEFAULT_EXCLUDES.slice();
+  if (opt("useGitignore", true)) {
+    const vendor = vendorDir(root, env);
+    const ignored = gitIgnored(root, vendor);
+    const rels = ignored === null ? NO_GIT_EXCLUDES : ignored.slice(0, MAX_GIT_EXCLUDES);
+    exclude = exclude.concat(rels.map((r) => toGlob(root, r)));
+  }
+  exclude = exclude.concat(opt("excludes", []));
+
+  const initializationOptions = { storagePath: storage };
+  const licenceKey = opt("licenceKey", "");
+  if (licenceKey) initializationOptions.licenceKey = licenceKey;
+
+  const intelephense = {
+    files: { maxSize: Math.round(Number(opt("maxFileSize", 5)) * 1000000), exclude },
+  };
+  const phpVersion = opt("phpVersion", "");
+  if (phpVersion) intelephense.environment = { phpVersion };
+
+  const result = { command: program, args, initializationOptions, configuration: { intelephense } };
+  result.env = launchEnv;
+  return result;
+}
+
+if (require.main !== module && __filename !== "[eval]") {
+  module.exports = { resolve, vendorDir, gitIgnored };
+} else {
+  let data = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (c) => { data += c; });
+  process.stdin.on("end", () => {
+    process.stdout.write(JSON.stringify(resolve(JSON.parse(data || "{}"), process.env)));
+  });
+}

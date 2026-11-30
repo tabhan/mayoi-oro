@@ -1,32 +1,33 @@
 # mayoi-symfony
 
-Mayoi plugin `tabhan-symfony` for Symfony projects, used on top of `tabhan-php` (repo `tabhan/mayoi-php`, at
-`/opt/projects/mayoi-php`), which provides PHP language support through Intelephense.
+Mayoi plugin `tabhan-symfony` for Symfony projects. It is a **fork of `tabhan-php`** (repo `tabhan/mayoi-php`, at
+`/opt/projects/mayoi-php`, Git remote `upstream`): it ships everything tabhan-php does (Intelephense for PHP) plus the
+Symfony features, so users install this plugin alone, never together with tabhan-php (both would register the
+`php` language server; Mayoi runs one server per language).
 
-## Scope (to be refined at the start of this repo's session — discuss requirements with the user first)
+## Fork model (decided 2026-11-30)
+
+- Mayoi allows one language server per language. To add Symfony behaviour to PHP files, our `php` server is a proxy
+  in front of Intelephense; the `yaml` and `xml` servers are our own.
+- Pull tabhan-php changes with `git fetch upstream && git merge upstream/develop`; keep shared files close to
+  upstream so merges stay easy. A plugin built on Symfony (e.g. for a platform) forks this repo the same way.
+
+## Scope
 
 - Twig: register the language (`.twig`, `.html.twig`) with highlighting and comments if Mayoi lacks it; consider a
   Twig language server if a free one fits.
-- YAML: service definitions and config — go to the PHP class from a class name or service id; consider
-  `yaml-language-server` for schema validation.
-- Console: commands to run common `bin/console` tasks (cache:clear, debug:container, debug:router).
-- Service/route index built from `bin/console debug:container --format=json` and `debug:router --format=json`,
-  cached and refreshed on demand; keep it fast and off the UI thread.
+- Service config navigation in YAML, XML and PHP config files (decided 2026-11-30): class name or service id →
+  definition; PHP class declaration → its config definitions. Purely static: parse Composer autoload, bundles and
+  config files ourselves; never run `bin/console` (decided: not even as a supplement).
+- Bundles are found statically (`*Bundle.php` in src/ and vendor/, plus `config/bundles.php`); config files are
+  those under bundle config dirs and the project's `config/`.
+- Later: Twig, routes, console commands. No yaml schema validation for now.
 - Generic Symfony only: nothing specific to any product or platform built on Symfony, in code or docs.
-
-## Depends on
-
-- `tabhan-php`. Mayoi has no plugin dependency mechanism: document it in the README only (no runtime self-check,
-  no bundling).
 
 ## README
 
-- Prerequisites, then one install block in order (`mayoi plugin install` takes one source per call):
-  ```sh
-  mayoi plugin install tabhan/mayoi-php
-  mayoi plugin install tabhan/mayoi-symfony
-  ```
-- States that it needs tabhan-php. Mentions no plugin built on top of it.
+- Prerequisites, then `mayoi plugin install tabhan/mayoi-symfony`. Says it includes tabhan-php's PHP support and
+  must not be installed together with tabhan-php. Mentions no plugin built on top of it.
 
 ## Workflow
 
