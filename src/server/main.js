@@ -1,7 +1,9 @@
-// Entry: node server.js <yaml|xml|php> [root]
-// yaml, xml: a language server for service config files.
+// Entry: node server.js <yaml|xml|twig|php|javascript> [root]
+// yaml, xml, twig: a language server for config files and templates.
 // php: a proxy in front of Intelephense (TABHAN_SYMFONY_UPSTREAM holds its
 // launch as JSON) that answers Symfony lookups and forwards everything else.
+// javascript: the same proxy in front of typescript-language-server for
+// module names; a server of its own when that program is not installed.
 "use strict";
 const cp = require("child_process");
 const fs = require("fs");
@@ -11,6 +13,7 @@ const { applyChanges, toPath } = require("./text");
 const { Index } = require("./index");
 const cursor = require("./cursor");
 const lookup = require("./lookup");
+const js = require("./js");
 const platform = require("./platform");
 
 const mode = process.argv[2] || "yaml";
@@ -56,11 +59,15 @@ function startIndex(rootUri, rootPath) {
   index.build().catch((e) => log("index failed: " + (e && e.stack || e)));
 }
 
-const targetOf = { yaml: cursor.yamlTarget, xml: cursor.xmlTarget, php: cursor.phpTarget, twig: cursor.twigTarget }[mode];
+const targetOf = { yaml: cursor.yamlTarget, xml: cursor.xmlTarget, php: cursor.phpTarget, twig: cursor.twigTarget,
+  javascript: js.target }[mode];
+const proxied = mode === "php" || mode === "javascript" && !!process.env.TABHAN_SYMFONY_UPSTREAM;
 
 async function target(params) {
   const text = docs.get(params.textDocument.uri);
   if (text === undefined || !index) return { t: null };
+  // Outside a string nothing is ours: do not hold the request while the index builds.
+  if (mode === "javascript" && !js.stringAt(text, params.position)) return { t: null };
   await index.refresh();
   const file = toPath(params.textDocument.uri);
   let t = targetOf(text, params.position);
@@ -75,13 +82,13 @@ function trackDocument(m) {
   else if (m.method === "textDocument/didChange" && docs.has(td.uri)) docs.set(td.uri, applyChanges(docs.get(td.uri), p.contentChanges));
   else if (m.method === "textDocument/didClose") docs.delete(td.uri);
   else return;
-  if (mode !== "php" && index) {
+  if (mode !== "php" && mode !== "javascript" && index) {
     const f = toPath(td.uri);
     if (f) index.setOpen(f, docs.has(td.uri) ? docs.get(td.uri) : null);
   }
 }
 
-// ---- yaml / xml: own server ----
+// ---- yaml / xml / twig, javascript on its own: own server ----
 async function handle(m) {
   switch (m.method) {
     case "initialize":
@@ -100,8 +107,8 @@ async function handle(m) {
       return lookup.referencesOf(index, t);
     }
     case "textDocument/hover": {
-      const { t } = await target(m.params);
-      const v = lookup.hover(index, t);
+      const { t, file } = await target(m.params);
+      const v = lookup.hover(index, t, file);
       return v ? { contents: { kind: "markdown", value: v } } : null;
     }
     default: throw Object.assign(new Error("unhandled " + m.method), { code: -32601 });
@@ -109,6 +116,7 @@ async function handle(m) {
 }
 
 function serve() {
+  if (mode === "javascript") log("typescript-language-server not found: module names only (npm install -g typescript-language-server typescript)");
   reader(process.stdin, (m) => {
     if (!m) return;
     if (m.method === "exit") process.exit(0);
@@ -123,7 +131,7 @@ function serve() {
   });
 }
 
-// ---- php: proxy ----
+// ---- php, javascript: proxy ----
 function proxy() {
   let up;
   try { up = JSON.parse(process.env.TABHAN_SYMFONY_UPSTREAM || "null"); } catch (e) { up = null; }
@@ -160,16 +168,21 @@ function proxy() {
         if (!t) return forward();
         const locs = await lookup.definitionsOf(index, t, file);
         if (!locs.length) return forward();
+        if (t.kind === "jsModule" && !lookup.jsModule(index, t, file).own) {
+          // Node's rules are the upstream server's too: its answer wins, ours is for when it has none.
+          waiting.set(key(m.id), (r) => (r.error || !r.result || Array.isArray(r.result) && !r.result.length ? { id: m.id, result: locs } : r));
+          return forward();
+        }
         send({ id: m.id, result: locs });
         } catch (e) { log(String(e && e.stack || e)); forward(); }
       }, forward);
     }
     if (m.method === "textDocument/hover" || m.method === "textDocument/references") {
-      return target(m.params).then(async ({ t }) => {
+      return target(m.params).then(async ({ t, file }) => {
         try {
         if (!t || t.kind === "maybeService" && !index.service(t.id).length && !index.param(t.id).length && !index.route(t.id).length) return forward();
         if (m.method === "textDocument/hover") {
-          const v = lookup.hover(index, t);
+          const v = lookup.hover(index, t, file);
           if (!v) return forward();
           waiting.set(key(m.id), (r) => {
             const res = r.result;
@@ -194,4 +207,4 @@ function proxy() {
   process.stdin.on("end", () => child.stdin.end());
 }
 
-if (mode === "php") proxy(); else serve();
+if (proxied) proxy(); else serve();

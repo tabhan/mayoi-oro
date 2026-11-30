@@ -11,7 +11,7 @@ Symfony features, so users install this plugin alone, never together with tabhan
   in front of Intelephense; the `yaml` and `xml` servers are our own.
 - Forks of this plugin (e.g. tabhan-oro) change only: `plugin.json` (name, ids), `plugin/id.mjs` (PREFIX) and
   `src/server/platform.js` (extension hooks, all optional and documented in the file: `loaderFiles`, `extraFiles`,
-  `indexFile`, `usageFile`, `usages`, `target`, `definitions`, `references`, `hover`). The plugin
+  `indexFile`, `usageFile`, `usages`, `target`, `definitions`, `references`, `hover`, `jsModule`). The plugin
   name flows from plugin.json into the resolver (PLUGIN_NAME), storage folder and server logs.
 - Pull tabhan-php changes with `git fetch upstream && git merge upstream/develop`; keep shared files close to
   upstream so merges stay easy. A plugin built on Symfony (e.g. for a platform) forks this repo the same way.
@@ -37,6 +37,12 @@ Symfony features, so users install this plugin alone, never together with tabhan
   `*.twig`); template-name resolution incl. overrides/@!/legacy/twig paths; extension functions/filters/tests from
   dirs whose name contains "twig"; usages (references) read lazily from view dirs + src PHP; Toggle Twig Comment
   ⌘⌥/ in plugin/symfony.ts (plugins can only set lineComment; Twig has none).
+- JavaScript (decided 2026-12-01): server `tabhan-symfony.javascript` for language `javascript`, the same proxy as
+  `php` in front of typescript-language-server (settings `javascriptPath`, `javascriptArgs`, `tsserverPath`); when
+  that program is missing the server runs on its own instead of showing the install hint. Module-name strings
+  (`src/server/js.js`) resolve through `platform.jsModule` first (answered at once), then Node's rules (the upstream's
+  answer wins when it has one). Mayoi's built-in TypeScript plugin is off by default and wins for JavaScript when on
+  (bundled plugins come first in `serverContrib`).
 - Later: console commands. No yaml schema validation for now.
 - Generic Symfony only: nothing specific to any product or platform built on Symfony, in code or docs.
 

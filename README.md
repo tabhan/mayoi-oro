@@ -92,6 +92,28 @@ files:
 
 Not covered yet: blocks and macros, variables, and functions defined by Twig itself in its parser (`block`, `parent`).
 
+### JavaScript
+
+The plugin brings the language server for JavaScript files (`.js`, `.mjs`, `.cjs`). It is a thin layer in front of
+[typescript-language-server](https://github.com/typescript-language-server/typescript-language-server):
+
+- With `typescript-language-server` installed, JavaScript files get what it gives: Go to Definition, hover,
+  references, problems, symbols and the rest. The plugin passes everything through.
+- A **module name** opens the module's file with **Go to Definition**, with or without typescript-language-server,
+  and **hover** shows the file. Module names are the strings of `import ... from 'x'`, `import 'x'`,
+  `export ... from 'x'`, `import('x')`, `require('x')` and the dependency lists of AMD `define([...])` and
+  `require([...])`. Relative names (`./x`, `../x`) resolve from the file; other names are looked up in
+  `node_modules` from the file's folder up to the project. A loader prefix (`text!./x.html`) is ignored. When
+  typescript-language-server has its own answer for such a name, its answer is used.
+- Without typescript-language-server, module names are all that works in JavaScript files. The server's line in
+  **Plugins → Show Plugin Log** says so. Install it with `npm install -g typescript-language-server typescript`
+  and restart the server from **Plugins → Show Language Servers**.
+
+Mayoi's built-in **TypeScript** plugin also serves JavaScript, and Mayoi runs one server per language. The built-in
+plugin is off by default; leave it off. When it is on, Mayoi picks it for JavaScript files (built-in plugins come
+first) and this plugin's module navigation does not run. TypeScript files (`.ts`, `.tsx`) and `.jsx` files are not
+served by this plugin.
+
 #### How services are found
 
 Everything is read statically from the files; `bin/console` is never run, so it works without a working PHP
@@ -128,9 +150,10 @@ folders on. The servers run where the files are.
 
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
 - Intelephense: `npm install -g intelephense`
+- Optional, for JavaScript files: `npm install -g typescript-language-server typescript`
 
 If Intelephense is missing, Mayoi shows `npm install -g intelephense` when you open a PHP file. The YAML and XML
-features need only Node.js.
+features need only Node.js, and so does opening JavaScript module names.
 
 ## Install
 
@@ -193,6 +216,9 @@ Set these under `plugins.tabhan-symfony` in settings.json, or on the Plugins pag
 | `storagePath` | `.mayoi/tabhan-symfony` | Where the index cache and the servers' script go, relative to the project or absolute |
 | `autoExcludeCache` | `true` | Add the cache folder to `.git/info/exclude`, so Git ignores it |
 | `maxMemory` | `0` | Node heap limit for Intelephense, in MB. `0` keeps Node's default |
+| `javascriptPath` | `typescript-language-server` | The typescript-language-server program for JavaScript files, by name or path. When it is not found, only module names open |
+| `javascriptArgs` | `["--stdio"]` | Its arguments |
+| `tsserverPath` | empty | The `tsserver.js` of a TypeScript 5 or 6, when the project has none in `node_modules` and none is installed next to typescript-language-server |
 | `openFileExcludes` | `["var", "public/media", "public/bundles"]` | Globs left out of **Open File**, such as `public/media` |
 
 The Composer vendor directory is always indexed, even when Git ignores it. It is read from

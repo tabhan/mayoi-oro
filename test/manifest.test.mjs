@@ -15,8 +15,10 @@ test("manifest declares the php, yaml and xml servers with resolve", () => {
   assert.equal(manifest.name, "tabhan-symfony");
   const servers = manifest.contributes.languageServers;
   assert.deepEqual(servers.map((s) => [s.id, s.languages]),
-    [["tabhan-symfony.php", ["php"]], ["tabhan-symfony.yaml", ["yaml"]], ["tabhan-symfony.xml", ["xml"]], ["tabhan-symfony.twig", ["twig"]]]);
+    [["tabhan-symfony.php", ["php"]], ["tabhan-symfony.yaml", ["yaml"]], ["tabhan-symfony.xml", ["xml"]], ["tabhan-symfony.twig", ["twig"]],
+      ["tabhan-symfony.javascript", ["javascript"]]]);
   assert.equal(servers[0].install, "npm install -g intelephense");
+  assert.equal(servers[4].install, "npm install -g typescript-language-server typescript");
   for (const s of servers) {
     assert.ok(s.id.startsWith("tabhan-symfony."));
     assert.equal(s.command, undefined, "command and resolve are exclusive");

@@ -34,7 +34,7 @@ module.exports = {
   usages(index, text, file) { void index; void text; void file; return []; },
 
   // The target under the cursor, after the default logic: lang is yaml, xml,
-  // php or twig, base the default target (or null). Returns a target that
+  // php, twig or javascript, base the default target (or null). Returns a target that
   // replaces it, or nothing to keep it.
   target(lang, text, pos, file, index, base) { void lang; void text; void pos; void file; void index; void base; return null; },
 
@@ -44,6 +44,12 @@ module.exports = {
 
   // Places that use a platform target (may be async), or null.
   references(index, target) { void index; void target; return null; },
+
+  // The file of a JavaScript module name the platform's bundler resolves in
+  // its own way (aliases, public folders), as an absolute path, or null to
+  // leave it to Node's rules. fromFile is the importing file. Other strings of
+  // a JavaScript file reach target() with lang "javascript" and base null.
+  jsModule(index, name, fromFile) { void index; void name; void fromFile; return null; },
 
   // Markdown hover text for a platform target, or null.
   hover(index, target) { void index; void target; return null; },
