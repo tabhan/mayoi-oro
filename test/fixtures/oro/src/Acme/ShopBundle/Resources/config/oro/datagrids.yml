@@ -1,0 +1,9 @@
+datagrids:
+    acme-shop-grid:
+        extends: users-grid
+        entity: Oro\Bundle\UserBundle\Entity\User
+    users-grid:
+        extends: base-grid
+        options:
+            toolbarOptions:
+                hide: true

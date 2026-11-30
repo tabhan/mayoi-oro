@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const { toUri } = require("./text");
+const platform = require("./platform");
 
 const loc = (file, p) => ({ uri: toUri(file), range: { start: { line: p.line, character: p.character },
   end: { line: p.line, character: p.character + (p.length || 0) } } });
@@ -19,6 +20,8 @@ function methodClass(index, t) {
 // Locations for a target (empty when nothing is known).
 function definitions(index, t, file) {
   if (!t) return [];
+  const mine = platform.definitions(index, t, file);
+  if (mine) return mine.map((p) => loc(p.file, p));
   const out = [];
   switch (t.kind) {
     case "class": { const l = index.autoload.locate(t.name); if (l) out.push(loc(l.file, l)); break; }
@@ -88,6 +91,22 @@ async function usageRefs(index, t) {
   return u.list.filter((x) => x.type === "template" && files(x.id).some((f) => want.has(f))).map((x) => loc(x.file, x));
 }
 
+// Everything that refers to a target: config references, plus the template,
+// route and platform usages from the lazy scan.
+async function referencesOf(index, t) {
+  if (!t) return [];
+  const mine = await platform.references(index, t);
+  if (mine) return mine.map((p) => loc(p.file, p));
+  if (t.kind === "template" || t.kind === "route") return usageRefs(index, t);
+  return references(index, t);
+}
+
+// Locations for a definitions request: a target with useReferences lists its references.
+async function definitionsOf(index, t, file) {
+  if (t && t.useReferences) return referencesOf(index, t);
+  return definitions(index, t, file);
+}
+
 // Config references of a target: places that use a service or parameter.
 function references(index, t) {
   if (!t) return [];
@@ -114,6 +133,8 @@ function routeLine(index, d) {
 
 function hover(index, t) {
   if (!t) return null;
+  const mine = platform.hover(index, t);
+  if (mine) return mine;
   const lines = [];
   if (t.kind === "template") {
     const files = index.templates(t.name);
@@ -171,4 +192,4 @@ function hover(index, t) {
   return lines.join("\n");
 }
 
-module.exports = { definitions, references, usageRefs, hover, loc };
+module.exports = { definitions, definitionsOf, references, referencesOf, usageRefs, hover, loc };

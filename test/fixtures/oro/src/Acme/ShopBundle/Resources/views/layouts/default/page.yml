@@ -1,0 +1,8 @@
+layout:
+    actions:
+        - '@add':
+            id: shop_grid
+            blockType: datagrid
+            options:
+                grid_name: acme-shop-grid
+                grid_scope: users-grid

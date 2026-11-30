@@ -1,0 +1,6 @@
+datagrids:
+    acme-shop-grid:
+        # layout theme override
+        options:
+            toolbarOptions:
+                hide: false

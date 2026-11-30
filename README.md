@@ -75,6 +75,20 @@ Routes added by other loaders that run code (custom loader types, routes built i
 routing files) are not known. Twig's `path()` is
 not covered yet.
 
+### Datagrids
+
+Grids are read from every bundle's `Resources/config/oro/datagrids.yml` and from
+`Resources/views/layouts/<theme>/config/datagrids.yml`. A grid defined in several files lists all of them.
+
+- Go to Definition on `extends: other-grid` opens the other grid's definitions. Class names under
+  `extended_entity_name`, `entity`, `from` (`table`) and `join` open the PHP class.
+- Go to Definition on a grid name in Twig or PHP strings, or in YAML values (a layout's `grid_name`, `extends`)
+  opens its definitions. A value that is a service, parameter or route keeps meaning that.
+- Hover on a grid name shows the definition files and the `extends` chain.
+- Go to Definition or Find References on a grid's name key under `datagrids:` (or on any use) lists the places that
+  use it: `extends` values, layout YAML under `Resources/views/layouts`, Twig templates (bundle views) and PHP in
+  `src/`. PHP in vendor bundles is not scanned.
+
 ### Twig
 
 Mayoi highlights `.twig` files already. The plugin adds a language server for them, and Twig lookups in the other

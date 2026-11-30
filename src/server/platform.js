@@ -4,6 +4,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const grids = require("./datagrids");
 
 // Oro's routing loaders (DistributionBundle\Routing\OroAutoLoader and
 // OroExposeLoader) load this file from every bundle.
@@ -22,4 +23,14 @@ module.exports = {
     }
     return out;
   },
+
+  // Datagrids (see datagrids.js).
+  extraFiles: grids.extraFiles,
+  indexFile: grids.indexFile,
+  usageFile: grids.usageFile,
+  usages: grids.usages,
+  target: grids.target,
+  definitions: grids.definitions,
+  references: grids.references,
+  hover: grids.hover,
 };

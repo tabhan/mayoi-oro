@@ -11,6 +11,7 @@ const { applyChanges, toPath } = require("./text");
 const { Index } = require("./index");
 const cursor = require("./cursor");
 const lookup = require("./lookup");
+const platform = require("./platform");
 
 const mode = process.argv[2] || "yaml";
 const out = process.stdout;
@@ -59,7 +60,10 @@ async function target(params) {
   const text = docs.get(params.textDocument.uri);
   if (text === undefined || !index) return { t: null };
   await index.refresh();
-  return { t: targetOf(text, params.position), file: toPath(params.textDocument.uri) };
+  const file = toPath(params.textDocument.uri);
+  let t = targetOf(text, params.position);
+  try { t = platform.target(mode, text, params.position, file, index, t) || t; } catch (e) { log(String(e && e.stack || e)); }
+  return { t, file };
 }
 
 function trackDocument(m) {
@@ -86,15 +90,12 @@ async function handle(m) {
     case "shutdown": return null;
     case "textDocument/definition": {
       const { t, file } = await target(m.params);
-      return lookup.definitions(index, t, file);
+      return lookup.definitionsOf(index, t, file);
     }
     case "textDocument/references": {
       const { t } = await target(m.params);
-      if (t && (t.kind === "template" || t.kind === "route")) {
-        const defs = t.kind === "route" ? lookup.definitions(index, t) : [];
-        return defs.concat(await lookup.usageRefs(index, t));
-      }
-      return lookup.references(index, t);
+      if (t && t.kind === "route") return lookup.definitions(index, t).concat(await lookup.usageRefs(index, t));
+      return lookup.referencesOf(index, t);
     }
     case "textDocument/hover": {
       const { t } = await target(m.params);
@@ -152,10 +153,10 @@ function proxy() {
     const forward = () => child.stdin.write(raw);
     if (m.id === undefined || !m.method) return forward();
     if (m.method === "textDocument/definition") {
-      return target(m.params).then(({ t, file }) => {
+      return target(m.params).then(async ({ t, file }) => {
         try {
         if (!t) return forward();
-        const locs = lookup.definitions(index, t, file);
+        const locs = await lookup.definitionsOf(index, t, file);
         if (!locs.length) return forward();
         send({ id: m.id, result: locs });
         } catch (e) { log(String(e && e.stack || e)); forward(); }
@@ -178,7 +179,7 @@ function proxy() {
             return { id: m.id, result: Object.assign({}, res, { contents: { kind: "markdown", value: prev + "\n\n---\n\n" + v } }) };
           });
         } else {
-          const extra = t.kind === "template" || t.kind === "route" ? await lookup.usageRefs(index, t) : lookup.references(index, t);
+          const extra = t.kind === "route" ? await lookup.usageRefs(index, t) : await lookup.referencesOf(index, t);
           if (!extra.length) return forward();
           waiting.set(key(m.id), (r) => ({ id: m.id, result: (r.result || []).concat(extra) }));
         }

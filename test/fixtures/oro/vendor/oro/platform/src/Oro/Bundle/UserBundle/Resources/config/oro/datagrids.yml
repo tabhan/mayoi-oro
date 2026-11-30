@@ -1,0 +1,17 @@
+datagrids:
+    base-grid:
+        options:
+            entity_pagination: true
+    users-grid:
+        extended_entity_name: 'Oro\Bundle\UserBundle\Entity\User'
+        acl_resource: oro_user_user_view
+        source:
+            type: orm
+            query:
+                select:
+                    - u.id
+                from:
+                    - { table: 'Oro\Bundle\UserBundle\Entity\User', alias: u }
+                join:
+                    left:
+                        - { join: Oro\Bundle\UserBundle\Entity\User, alias: boss }

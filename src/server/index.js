@@ -71,6 +71,7 @@ class Index {
     this.bundles = d.bundles;
     this.viewDirs = d.viewDirs;
     this.twigPaths = twig.twigPaths(this.root, d.files);
+    for (const f of platform.extraFiles(this, d) || []) { d.files.push(f); this.dirs.set(path.dirname(f), this._mtime(path.dirname(f))); }
     for (const dir of d.configDirs) this.dirs.set(dir, this._mtime(dir));
     // Twig extensions: the PHP files of Twig folders.
     const { configFiles } = require("./discover");
@@ -121,14 +122,26 @@ class Index {
     if (!p) return;
     let st, text;
     try { st = await fs.promises.stat(file); text = await fs.promises.readFile(file, "utf8"); } catch (e) { this.files.delete(file); return; }
-    if (st.size > MAX_SIZE && !this.open.has(file)) { this.files.set(file, { mtime: st.mtimeMs, size: st.size, defs: [], refs: [] }); return; }
-    const r = safe(p, this.open.has(file) ? this.open.get(file) : text, this.log, file);
-    this.files.set(file, { mtime: st.mtimeMs, size: st.size, defs: r ? r.defs : [], refs: r ? r.refs : [] });
+    if (st.size > MAX_SIZE && !this.open.has(file)) { this.files.set(file, { mtime: st.mtimeMs, size: st.size, defs: [], refs: [], plat: [] }); return; }
+    const body = this.open.has(file) ? this.open.get(file) : text;
+    const r = safe(p, body, this.log, file);
+    this.files.set(file, { mtime: st.mtimeMs, size: st.size, defs: r ? r.defs : [], refs: r ? r.refs : [], plat: this._plat(file, body) });
+  }
+
+  // What the platform reads from a file (see platform.indexFile).
+  _plat(file, text) {
+    return safe(() => platform.indexFile(this, file, text), "", this.log, file) || [];
+  }
+
+  // Definitions of a platform kind with a name: [{file, kind, name, line, character, length, ...}].
+  platformDefs(kind, name) {
+    const m = this._platform && this._platform.get(kind);
+    return (m && m.get(name)) || [];
   }
 
   // Text of an open document replaces the file's.
   setOpen(file, text) {
-    if (/\.(twig|php)$/.test(file)) this._usages = null; // read the template and PHP usages again
+    if (/\.(twig|php)$/.test(file) || platform.usageFile(file)) this._usages = null; // read the template and PHP usages again
     const p = parserFor(file);
     if (text === null) this.open.delete(file); else this.open.set(file, text);
     if (!p || !this.ready) return;
@@ -140,7 +153,7 @@ class Index {
     const inConfig = this.files.has(file) || this.dirs.has(path.dirname(file));
     if (!inConfig || text.length > MAX_SIZE) return;
     const r = safe(p, text, this.log, file);
-    this.files.set(file, { mtime: -1, size: -1, defs: r ? r.defs : [], refs: r ? r.refs : [] });
+    this.files.set(file, { mtime: -1, size: -1, defs: r ? r.defs : [], refs: r ? r.refs : [], plat: this._plat(file, text) });
     this._rebuild();
   }
 
@@ -187,6 +200,7 @@ class Index {
     this.routesByController = new Map();
     this.routeImports = [];
     this.twig = { twigFunction: new Map(), twigFilter: new Map(), twigTest: new Map() };
+    this._platform = new Map(); // kind -> name -> [def]
     const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
     const attr = [];
     for (const [file, info] of this.files) {
@@ -202,6 +216,10 @@ class Index {
           else if (d.alias && php.isClassName(d.id)) push(this.classes, php.normalize(d.id), e); // autowiring alias
         } else if (d.type === "parameter") push(this.params, d.id, e);
         else if (d.type === "prototype") this.prototypes.push(e);
+      }
+      for (const d of info.plat || []) {
+        if (!this._platform.has(d.kind)) this._platform.set(d.kind, new Map());
+        push(this._platform.get(d.kind), d.name, Object.assign({ file }, d));
       }
       for (const r of info.refs) push(r.type === "service" ? this.serviceRefs : this.paramRefs, r.id, Object.assign({ file }, r));
     }
@@ -314,10 +332,11 @@ class Index {
     const list = [];
     let n = 0;
     for (const f of files) {
-      if (!/\.(twig|php)$/.test(f)) continue;
+      if (!/\.(twig|php)$/.test(f) && !platform.usageFile(f)) continue;
       const text = this.open.get(f) || await fs.promises.readFile(f, "utf8").catch(() => "");
-      if (f.endsWith(".php") && !/\.twig['"]/.test(text)) continue;
-      for (const u of twig.usages(text, f.endsWith(".twig"))) list.push(Object.assign({ file: f }, u));
+      const mine = safe(() => platform.usages(this, text, f), "", this.log, f) || [];
+      const own = /\.(twig|php)$/.test(f) && (!f.endsWith(".php") || /\.twig['"]/.test(text)) ? twig.usages(text, f.endsWith(".twig")) : [];
+      for (const u of own.concat(mine)) list.push(Object.assign({ file: f }, u));
       if (++n % 200 === 0) await new Promise((r) => setImmediate(r));
     }
     void configFiles;
@@ -415,7 +434,7 @@ async function configFilesAll(dir, out, depth) {
   for (const e of ents) {
     const p = path.join(dir, e.name);
     if (e.isDirectory() && !/^(\.|node_modules$)/.test(e.name)) await configFilesAll(p, out, depth - 1);
-    else if (/\.(twig|php)$/.test(e.name)) out.push(p);
+    else if (/\.(twig|php|ya?ml)$/.test(e.name)) out.push(p);
   }
 }
 
