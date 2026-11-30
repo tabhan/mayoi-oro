@@ -1,0 +1,15 @@
+layout:
+    imports:
+        - acme_teaser
+        - { id: acme_missing, namespace: none }
+    actions:
+        - '@remove': { id: banner_text }
+        - '@add':
+            id: shop_note
+            parentId: page_box
+            siblingId: title
+            blockType: unknown_type
+        - '@setOption':
+            id: shop_grid
+            optionName: visible
+            optionValue: false

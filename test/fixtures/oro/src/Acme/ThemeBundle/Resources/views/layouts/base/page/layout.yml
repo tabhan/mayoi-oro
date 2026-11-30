@@ -1,0 +1,34 @@
+layout:
+    imports:
+        -
+            id: acme_teaser
+            root: page_box
+            namespace: top
+    actions:
+        - '@setBlockTheme':
+            themes: 'layout.html.twig'
+        - '@setFormTheme':
+            themes:
+                - '../form.html.twig'
+                - '@AcmeTheme/layouts/base/page/layout.html.twig'
+        - '@add':
+            id: page_box
+            parentId: root
+            blockType: container
+        - '@addTree':
+            items:
+                banner:
+                    blockType: acme_banner
+                    options:
+                        module: acmetheme/js/app/components/banner-component
+                        logo: '@AcmeThemeBundle/Resources/public/img/logo.svg'
+                banner_text:
+                    blockType: acme_teaser
+            tree:
+                page_box:
+                    banner:
+                        banner_text: ~
+        - '@move':
+            id: top_title
+            parentId: banner
+            siblingId: banner_text

@@ -1,0 +1,18 @@
+services:
+    acme_theme.block_type.banner:
+        class: Acme\ThemeBundle\Layout\BannerType
+        tags:
+            - { name: layout.block_type, alias: acme_banner }
+
+    acme_theme.block_type.teaser:
+        parent: oro_layout.block_type.abstract_configurable
+        calls:
+            - [setName, ['acme_teaser']]
+        tags:
+            - name: layout.block_type
+              alias: acme_teaser
+
+    acme_theme.not_a_block_type:
+        class: Acme\ThemeBundle\Layout\BannerType
+        tags:
+            - { name: layout.block_type_extension, alias: acme_other }

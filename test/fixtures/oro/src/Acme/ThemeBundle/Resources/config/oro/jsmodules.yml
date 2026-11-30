@@ -1,0 +1,15 @@
+aliases:
+    acme-slider$: acmetheme/js/lib/slider
+    acme-lib: acmetheme/js/lib
+app-modules:
+    - acmetheme/js/app/components/banner-component
+map:
+    '*':
+        acme/old-banner: acmetheme/js/app/components/banner-component
+shim:
+    acmetheme/js/lib/slider:
+        deps: [acme-slider]
+dynamic-imports:
+    commons:
+        - acme-lib/slider
+        - acmetheme/js/missing

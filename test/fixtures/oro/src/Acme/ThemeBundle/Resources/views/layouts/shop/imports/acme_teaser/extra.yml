@@ -1,0 +1,12 @@
+layout:
+    actions:
+        - '@add':
+            id: __subtitle
+            parentId: __root
+            siblingId: __title
+            blockType: acme_teaser
+        - '@move':
+            id: __badge_icon
+            parentId: __subtitle
+    imports:
+        - { id: acme_badge, namespace: badge }

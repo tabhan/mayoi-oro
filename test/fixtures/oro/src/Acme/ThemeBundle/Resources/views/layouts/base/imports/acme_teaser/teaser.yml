@@ -1,0 +1,9 @@
+layout:
+    actions:
+        - '@setBlockTheme':
+            themes: 'teaser.html.twig'
+        - '@add':
+            id: __title
+            parentId: __root
+            blockType: acme_teaser
+        - '@setOption': { id: __title, optionName: text, optionValue: Hello }
