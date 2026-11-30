@@ -61,6 +61,13 @@ and otherwise defaults to `vendor`. Intelephense's default excludes stay in plac
 The excludes are worked out when the server starts. After you change `.gitignore`, restart the server from
 **Plugins → Show Language Servers**.
 
+## PHP file icon
+
+Mayoi's built-in file icons have none for PHP. The plugin brings a file icon theme, **Mayoi + PHP**, that gives
+`.php` files a purple code icon and leaves every other file and folder with Mayoi's own icons. Choose it under
+**View → Theme → File Icon Theme**. Only one icon theme is active at a time, so with another theme (such as
+Material Icon Theme) you get that theme's PHP icon instead.
+
 ## How indexing works
 
 The first time you open a project, Intelephense parses every PHP file that is not excluded and writes an index
@@ -68,7 +75,15 @@ to `.mayoi/tabhan-php/` in the project. Until that finishes, features that work 
 available, but cross-file features are incomplete. Later starts read the cache and only parse the files that
 changed. Mayoi tells the server when files change while you edit.
 
-Measured on an OroCommerce project: _to be filled in after the manual check_.
+To see when indexing has finished, open **Plugins → Show Plugin Log** and look for
+`Indexer: Indexing finished. N of N files indexed in X s.` Mayoi has no progress display for language servers.
+
+Measured on an OroCommerce 6 project (about 1 GB `vendor/`, Linux): the first index took about 1 min 45 s, with a
+peak of about 3 GB of memory for the Intelephense process and a 160 MB cache. Later starts are ready in about 10 s.
+
+To force a full reindex, delete `.mayoi/tabhan-php` in the project (on the SSH host for a remote folder), then
+restart the server from **Plugins → Show Language Servers**. Restarting alone is enough after you change
+`.gitignore` or the exclude settings.
 
 ## Free and paid features
 

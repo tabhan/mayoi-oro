@@ -58,6 +58,13 @@
         "description": "Node heap limit for the server, in MB; 0 keeps Node's default"
       }
     },
+    "iconThemes": [
+      {
+        "id": "tabhan-php.icons",
+        "label": "Mayoi + PHP",
+        "path": "icons/theme.json"
+      }
+    ],
     "languageServers": [
       {
         "id": "tabhan-php.intelephense",

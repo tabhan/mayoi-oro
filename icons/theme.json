@@ -1,0 +1,12 @@
+{
+  "iconDefinitions": {
+    "php": { "iconPath": "./php.svg" },
+    "php-light": { "iconPath": "./php-light.svg" }
+  },
+  "fileExtensions": { "php": "php", "phtml": "php", "php8": "php", "phpt": "php" },
+  "languageIds": { "php": "php" },
+  "light": {
+    "fileExtensions": { "php": "php-light", "phtml": "php-light", "php8": "php-light", "phpt": "php-light" },
+    "languageIds": { "php": "php-light" }
+  }
+}

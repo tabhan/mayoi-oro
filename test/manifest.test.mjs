@@ -29,3 +29,15 @@ test("settings have valid types and defaults", () => {
     assert.ok(v.description, k + " description");
   }
 });
+
+test("icon theme files exist and only define PHP icons", () => {
+  const [t] = manifest.contributes.iconThemes;
+  const theme = JSON.parse(readFileSync(join(repo, t.path), "utf8"));
+  assert.equal(theme.file, undefined, "no default file icon: other files keep Mayoi's");
+  assert.equal(theme.folder, undefined);
+  for (const def of Object.values(theme.iconDefinitions)) {
+    const svg = readFileSync(join(repo, "icons", def.iconPath), "utf8");
+    assert.match(svg, /^<svg [^>]*viewBox="0 0 24 24"/);
+  }
+  assert.equal(theme.fileExtensions.php, "php");
+});
