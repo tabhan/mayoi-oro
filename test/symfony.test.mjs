@@ -35,7 +35,7 @@ test("resolver writes the server into the storage folder and excludes it from Gi
   const r = runServerResolver("tabhan-oro.yaml", root);
   assert.equal(r.args.at(-2), "yaml");
   assert.ok(r.args.at(-3).startsWith(join(root, ".mayoi/tabhan-oro/server-")));
-  assert.deepEqual(r.args.slice(0, -3), ["--max-semi-space-size=4"], "node options come first");
+  assert.deepEqual(r.args.slice(0, -3), ["--max-semi-space-size=4", "--expose-gc"], "node options come first");
   assert.equal(readdirSync(join(root, ".mayoi/tabhan-oro")).filter((f) => f.startsWith("server-")).length, 1);
   assert.ok(readFileSync(join(root, ".git/info/exclude"), "utf8").includes("/.mayoi/tabhan-oro/"));
 });

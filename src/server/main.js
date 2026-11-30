@@ -123,10 +123,17 @@ function writeRoutes() {
   sideTimer = setTimeout(writeSide, 1000);
 }
 
+// Reading thousands of files leaves twice the index in garbage that the next growth of the heap
+// would collect at some time: collected now, in a pause between requests (node --expose-gc).
+function tidy() {
+  if (typeof global.gc !== "function") return;
+  setTimeout(() => { try { global.gc(); } catch (e) { /* not this time */ } }, 300).unref();
+}
+
 // The parse cache is written by the server that built the folder's first index (the others
 // wait for it), and by the one with the lease when files had changed since it was written.
 function saveCache() {
-  if (!index.cacheFile || !index.parsed) return undefined;
+  if (!index.cacheFile || !index.parsed) { index._unlock(); return undefined; } // nothing to write: the others need not wait
   if (!index._lock && !holdsLease()) return undefined;
   try {
     for (const f of fs.readdirSync(storage)) {
@@ -136,32 +143,35 @@ function saveCache() {
   return index.saveCache().catch((e) => log(String(e)));
 }
 
-// classes.json for class pickers: after a build, and when a PHP file that is new is saved
-// (a save of a listed file changes nothing in the list).
-let classesTimer = null, classesAt = 0;
+// classes.json for class pickers: after a build, and when a PHP file is saved that is not in
+// the list this server made (a new or renamed file; a save of a listed file changes nothing).
+let classesTimer = null, classesRun = Promise.resolve();
 function writeClasses(since) {
-  classesAt = Date.now();
-  return classes.write(index, storage, since).catch((e) => log("cannot write classes.json: " + e.message));
+  // One listing at a time in this server (the lock is for the other servers).
+  classesRun = classesRun.then(() => classes.write(index, storage, since)).catch((e) => log("cannot write classes.json: " + e.message));
+  return classesRun;
 }
 function classesSoon(file) {
-  let born = Infinity;
-  try { born = fs.statSync(file).birthtimeMs || Infinity; } catch (e) { /* deleted: list again */ }
-  if (born < classesAt - 2000) return;
+  if (classes.listed(index, file)) return; // in the list this server made: nothing new
   clearTimeout(classesTimer);
   classesTimer = setTimeout(() => index.build().then(() => writeClasses(Date.now())).catch(() => {}), 2000);
 }
 
 // A save in one server is news for the others, which hold the same index: the file
-// "changed" in the storage folder names the saved file, and every server looks at the
-// files again (the index behind the requests, the usages on their next use).
+// "changed" in the storage folder names the saved file, and every server reads that file
+// again (and looks at the times of the config files, behind the requests). What changed
+// outside the editor is found by that look, and by the usage scan once a minute.
 function saved(file) {
+  index.saved(file);
   index.refresh(true).catch((e) => log(String(e)));
-  index.usagesStale();
+  index.usagesSoon(300); // read again before the next request for them
   if (file && file.endsWith(".twig")) { templates = null; writeRoutes(); } // a new template joins templates.json
   if (mode === "php" && file) classesSoon(file);
 }
+let savedCount = 0;
 function tellSaved(file) {
-  try { writeFile("changed", process.pid + " " + (file || "")); } catch (e) { /* the others find out later */ }
+  // The count makes every save new text: the same file is saved again and again.
+  try { writeFile("changed", process.pid + " " + (++savedCount) + " " + (file || "")); } catch (e) { /* the others find out later */ }
 }
 let changedSeen = "";
 function checkChanged() {
@@ -169,11 +179,12 @@ function checkChanged() {
   try { text = fs.readFileSync(path.join(storage, "changed"), "utf8"); } catch (e) { return; }
   if (text === changedSeen) return;
   changedSeen = text;
-  const at = text.indexOf(" ");
-  if (!index || Number(text.slice(0, at)) === process.pid) return;
-  const file = text.slice(at + 1);
+  const at = text.indexOf(" "), at2 = text.indexOf(" ", at + 1);
+  if (!index || at < 0 || at2 < 0 || Number(text.slice(0, at)) === process.pid) return;
+  const file = text.slice(at2 + 1);
+  index.saved(file);
   index.refresh(true).catch((e) => log(String(e)));
-  index.usagesStale();
+  index.usagesSoon(300);
   if (file.endsWith(".twig")) { templates = null; writeRoutes(); }
 }
 
@@ -198,6 +209,8 @@ async function rebuild(token) {
     log("rebuilding the index");
     await index.rebuildAll();
   } catch (e) { failed = String(e && e.message || e); log("rebuild failed: " + (e && e.stack || e)); }
+  // The usages of the new index, before the first request for them; then what the old index leaves.
+  setTimeout(() => index.usages().then(tidy, (e) => log(String(e))), 300).unref();
   if (!holdsLease()) return;
   saveCache();
   try {
@@ -231,7 +244,8 @@ function startIndex(rootUri, rootPath) {
   return index.build().then(() => {
     const saving = saveCache();
     writeRoutes();
-    if (mode !== "index") index.usagesSoon(1000); // read the usages before the first request for them
+    // Read the usages before the first request for them; then give back what the reading left.
+    if (mode !== "index") setTimeout(() => index.usages().then(tidy, (e) => log(String(e))), 1000).unref();
     return Promise.all([writeClasses(t), saving]);
   }, (e) => log("index failed: " + (e && e.stack || e)));
 }
@@ -242,8 +256,10 @@ const targetOf = { yaml: cursor.yamlTarget, xml: cursor.xmlTarget, php: cursor.p
 const proxied = mode === "php" || mode === "javascript" && !!process.env.TABHAN_SYMFONY_UPSTREAM;
 
 // How long a request waits for an index that is still building before it is answered
-// without it (the proxies: with the upstream server's answer alone).
-const INDEX_WAIT = 700;
+// without it (the proxies: with the upstream server's answer alone). A start from the parse
+// cache takes under a second on a large project, so an own server's first request is
+// answered with the index; a proxy holds the upstream's answer back for less.
+const INDEX_WAIT = { own: 1200, proxy: 700 };
 function lineLength(text, line) {
   let a = 0;
   for (let i = 0; i < line && a >= 0; i++) a = text.indexOf("\n", a) + 1 || -1;
@@ -271,7 +287,7 @@ async function target(params) {
   };
   if (!index.isReady) {
     if (proxied && !find() && !js.stringAt(text, params.position)) return { t: null };
-    await Promise.race([index.build().catch(() => {}), delay(INDEX_WAIT)]);
+    await Promise.race([index.build().catch(() => {}), delay(proxied ? INDEX_WAIT.proxy : INDEX_WAIT.own)]);
     if (!index.isReady) return { t: null };
   }
   const t = find();

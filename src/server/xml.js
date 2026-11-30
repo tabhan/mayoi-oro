@@ -23,11 +23,13 @@ const SKIP = [["<!--", "-->"], ["<![CDATA[", "]]>"], ["<?", "?>"], ["<!", ">"]];
 const tags = memo(readTags);
 function readTags(text) {
   const out = [], stack = [];
+  const open = new Set(); // what has no end from here on: not searched for again
   for (let i = text.indexOf("<"); i >= 0; i = text.indexOf("<", i)) {
     const skip = SKIP.find((x) => text.startsWith(x[0], i));
     if (skip) {
-      const end = text.indexOf(skip[1], i + skip[0].length);
-      if (end < 0) break;
+      const end = open.has(skip) ? -1 : text.indexOf(skip[1], i + skip[0].length);
+      // One that never ends (a comment being typed) hides nothing: the tags after it are read.
+      if (end < 0) { open.add(skip); i += skip[0].length; continue; }
       i = end + skip[1].length;
       continue;
     }
@@ -36,8 +38,8 @@ function readTags(text) {
     if (!m) { i++; continue; }
     i += m[0].length;
     if (m[1]) {
-      const open = out[out.length - 1];
-      if (open && !open.close && open.name === m[2] && !open.selfClose) { open.text = decode(text.slice(open.end, m.index).trim()); open.textEnd = true; }
+      const last = out[out.length - 1];
+      if (last && !last.close && last.name === m[2] && !last.selfClose) { last.text = decode(text.slice(last.end, m.index).trim()); last.textEnd = true; }
       const j = stack.lastIndexOf(m[2]);
       if (j >= 0) stack.length = j;
       out.push({ name: m[2], close: true, offset: m.index, end: m.index + m[0].length, attrs: {} });

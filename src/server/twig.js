@@ -83,7 +83,7 @@ async function list(index) {
   const pause = pacer();
   const walk = async (dir, prefix, depth) => {
     let ents;
-    try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; } // a slice of a few ms, then a pause
     for (const e of ents) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) { if (depth > 0 && e.name !== "node_modules" && p !== bundles) await walk(p, prefix + e.name + "/", depth - 1); }

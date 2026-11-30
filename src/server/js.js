@@ -46,7 +46,7 @@ const ID = "[A-Za-z_$][\\w$]*";
 // that a file of statements that never close costs one pass, not one pass per statement.
 // IMPORT matches an import without "from" too (groups 2 and 3 empty): the search goes on after it.
 const IMPORT = new RegExp("(?<![.\\w$])import\\s+([^'\";]*?)(?:from\\s*(['\"])([^'\"\\n]+)\\2|(?=['\";])|$)", "g");
-const REQUIRE = new RegExp("(?<![.\\w$])(?:const|let|var)\\s+(" + ID + "|\\{[^{}=;(]{0,2000}\\})\\s*=\\s*require\\(\\s*(['\"])([^'\"\\n]+)\\2\\s*\\)", "g");
+const REQUIRE = new RegExp("(?<![.\\w$])(?:const|let|var)\\s+(" + ID + "|\\{[^{}]{0,2000}\\})\\s*=\\s*require\\(\\s*(['\"])([^'\"\\n]+)\\2\\s*\\)", "g");
 const AMD = new RegExp("(?<![.\\w$])define\\s*\\(\\s*(?:" + STR + "\\s*,\\s*)?\\[([^\\][]{0,20000})\\]\\s*,\\s*function\\s*\\(([^()]{0,5000})\\)", "g");
 
 // The bindings of a file's imports: local name -> {module, name ("default", "*" or the

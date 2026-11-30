@@ -73,8 +73,9 @@ function resolveSymfony(input, env, mode) {
   fs.mkdirSync(storage, { recursive: true });
   const file = serverFile(storage);
   // A small young generation: the index is read once and kept, and with the default the
-  // heap grows to three times what it holds (about 100 MB less memory per server).
-  const args = ["--max-semi-space-size=4", file, mode, root];
+  // heap grows to three times what it holds (about 100 MB less memory per server). The
+  // server collects once what reading the files left behind (gc).
+  const args = ["--max-semi-space-size=4", "--expose-gc", file, mode, root];
   if (mode !== "php") {
     if (opt("autoExcludeCache", true)) addCacheExclude(root, storage);
     const launch = { command: process.execPath, args, env: { TABHAN_PLUGIN: PLUGIN_NAME } };
