@@ -242,11 +242,11 @@ a class; `Resources` and `node_modules` folders are skipped), plus the class map
 file added outside the editor shows up after one of those.
 
 On a project with 104,000 class files the list takes 0.7 s to make and is 4.9 MB. Next to it the servers write
-`classes.items.json` (15 MB there): the same list as the pick box's items. The command only reads and parses that
+`classes.items.json` (19 MB there): the same list as the pick box's items. The command only reads and parses that
 file, since making 104,000 items takes seconds in a plugin's JavaScript, and it reads the file again only when it
 changed. The class's file opens first and the cursor then goes to the declaration, found in the editor's text.
 Each use writes its timings to the plugin log (**Plugins → Show Plugin Log**), as
-`index: classes.items.json (15263544 characters): read 610 ms, parse 190 ms, items 0 ms; 800 ms` and
+`index: classes.items.json (19030161 characters): read 610 ms, parse 190 ms, items 0 ms; 800 ms` and
 `Go to Class: 104492 classes; list 812 ms, hand-off 240 ms; 1052 ms`.
 
 ## Rebuild Index
