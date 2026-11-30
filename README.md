@@ -743,6 +743,10 @@ definition.
 Press **⌥⌘G** (Option-Command-G) on Mac or **Ctrl+Alt+G** on Windows / Linux, or run **Go to Oro Definition** from
 the command palette.
 
+A first list asks for the type: **All types**, or one of ACL, action group, datagrid, JS module, menu, operation and
+workflow, each with its count. The type you chose last comes first, so pressing Enter repeats it. A second list
+then shows the definitions of that type.
+
 Type part of a name to narrow the list: `shopping` shows the shopping list grids, operations and ACL resources
 together.
 
