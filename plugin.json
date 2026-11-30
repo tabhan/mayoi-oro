@@ -15,11 +15,6 @@
         "title:zh-Hans": "打开文件（含 vendor）"
       },
       {
-        "id": "tabhan-php.openClass",
-        "title": "Open PHP Class",
-        "title:zh-Hans": "打开 PHP 类"
-      },
-      {
         "id": "tabhan-php.refreshFiles",
         "title": "Refresh File List (incl. vendor)",
         "title:zh-Hans": "刷新文件列表（含 vendor）"
@@ -30,11 +25,6 @@
         "key": "ctrl+alt+p",
         "mac": "cmd+alt+p",
         "command": "tabhan-php.openFile"
-      },
-      {
-        "key": "ctrl+alt+t",
-        "mac": "cmd+alt+t",
-        "command": "tabhan-php.openClass"
       }
     ],
     "settings": {
@@ -97,7 +87,7 @@
           "public/media",
           "public/bundles"
         ],
-        "description": "Glob patterns (relative to the folder) left out of Open File and Open PHP Class, such as public/media or vendor/**/docs"
+        "description": "Glob patterns (relative to the folder) left out of Open File, such as public/media or vendor/**/docs"
       }
     },
     "iconThemes": [

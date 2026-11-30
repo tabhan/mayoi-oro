@@ -1,11 +1,11 @@
-// Open File / Open PHP Class: the listing script and the pick items.
+// Open File: the listing script and the pick items.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureRepo } from "./helpers.mjs";
-import { LIST_SCRIPT, classItems, classLine, exclude, fileItems, globRe, itemPath, parseList, remember, vendorDir } from "../plugin/files.mjs";
+import { LIST_SCRIPT, exclude, fileItems, globRe, parseList, remember, vendorDir } from "../plugin/files.mjs";
 import { rmSync, symlinkSync } from "node:fs";
 
 const list = (root, excludes) => {
@@ -47,16 +47,10 @@ test("vendor-dir from composer.json", () => {
   assert.equal(vendorDir('{"config":{"vendor-dir":"../shared/vendor"}}'), "vendor");
 });
 
-test("recent files come first; class items skip vendor tests and non-class names", () => {
-  const paths = ["a/One.php", "b/Two.php", "vendor/x/tests/T.php", "vendor/x/src/Tool.php", "web/app.js", "src/helpers.php"];
-  assert.deepEqual(fileItems(paths, ["web/app.js", "gone.txt"]).map((i) => itemPath(i)).slice(0, 2), ["web/app.js", "a/One.php"]);
-  assert.deepEqual(classItems(paths, "vendor", []).map((i) => i.label), ["One", "Two", "Tool"]);
+test("recent files come first; labels are whole paths", () => {
+  const paths = ["a/One.php", "b/Two.php", "web/app.js"];
+  assert.deepEqual(fileItems(paths, ["web/app.js", "gone.txt"]).map((i) => i.label), ["web/app.js", "a/One.php", "b/Two.php"]);
   assert.deepEqual(remember(["a", "b"], "b"), ["b", "a"]);
-});
-
-test("class line skips comments", () => {
-  assert.equal(classLine("<?php\n/** class Tool here */\nfinal class Tool\n{\n}", "Tool"), 3);
-  assert.equal(classLine("<?php\n", "Tool"), 0);
 });
 
 test("non-ASCII names, deleted files and symlinked vendor packages", () => {
@@ -74,9 +68,3 @@ test("non-ASCII names, deleted files and symlinked vendor packages", () => {
   assert.ok(l.includes("vendor/acme/pkg/Linked.php"));
 });
 
-test("item paths come back from labels", () => {
-  const [f] = fileItems(["a/b/c.js"], []);
-  assert.equal(itemPath(f), "a/b/c.js");
-  const [c] = classItems(["src/Tool.php"], "vendor", []);
-  assert.equal(itemPath(c, ".php"), "src/Tool.php");
-});
