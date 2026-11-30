@@ -1,5 +1,5 @@
 // Mayoi language-server resolver of the plugin (PLUGIN_NAME), run as
-// `node -e <this> <yaml|xml|twig|php|javascript>` by src/launch.sh on the folder's machine.
+// `node -e <this> <yaml|xml|twig|php|javascript|html|index>` by src/launch.sh on the folder's machine.
 // scripts/build.mjs prepends tabhan-php's src/resolve.js as UPSTREAM and sets
 // SERVER to the bundled src/server (brotli, base64). Reads {root, settings} on
 // stdin and prints one JSON launch description. Must not contain a dollar sign
@@ -65,7 +65,7 @@ function javascriptUpstream(launch, opt, env) {
 }
 
 function resolveSymfony(input, env, mode) {
-  const root = input.root;
+  const root = input.root || process.cwd(); // index: the plugin runs it in the folder
   const settings = Object.assign({}, input.settings || {});
   const opt = (k, d) => (settings[k] === undefined || settings[k] === null || settings[k] === "" ? d : settings[k]);
   settings.storagePath = opt("storagePath", ".mayoi/" + PLUGIN_NAME);

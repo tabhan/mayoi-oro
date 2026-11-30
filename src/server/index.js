@@ -64,6 +64,18 @@ class Index {
     return this.ready;
   }
 
+  // Builds everything again from nothing: bundles, config folders and files.
+  rebuildAll() {
+    const prev = this.ready || Promise.resolve();
+    this.ready = prev.catch(() => {}).then(() => {
+      this.files = new Map();
+      this.dirs = new Map();
+      this._usages = null;
+      return this._build();
+    });
+    return this.ready;
+  }
+
   async _build() {
     const t = Date.now();
     this.autoload = new Autoload(this.root);

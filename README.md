@@ -149,11 +149,13 @@ Install these on **every machine where you open Symfony folders**: your own mach
 folders on. The servers run where the files are.
 
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
-- Intelephense: `npm install -g intelephense`
-- Optional, for JavaScript files: `npm install -g typescript-language-server typescript`
+- **Required**, the language servers for PHP and JavaScript files, in one command:
+  `npm install -g intelephense typescript-language-server typescript`
 
-If Intelephense is missing, Mayoi shows `npm install -g intelephense` when you open a PHP file. The YAML and XML
-features need only Node.js, and so does opening JavaScript module names.
+Without Intelephense, PHP files get only the Symfony names in strings; without typescript-language-server,
+JavaScript files get only module names. Mayoi shows the install hint for a missing Intelephense when you open a PHP
+file, but not for typescript-language-server (the plugin log says so), so install both up front. After installing,
+restart the servers from **Plugins → Show Language Servers**, or reopen the folder.
 
 ## Install
 

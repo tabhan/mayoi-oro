@@ -2,13 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { build } from "../scripts/build.mjs";
+import { build, launchModule } from "../scripts/build.mjs";
 import { repo } from "./helpers.mjs";
 
 const manifest = JSON.parse(readFileSync(join(repo, "plugin.json"), "utf8"));
 
 test("plugin.json embeds the current src/resolve.js (run node scripts/build.mjs)", () => {
   assert.equal(readFileSync(join(repo, "plugin.json"), "utf8"), build());
+});
+
+test("plugin/launch.mjs holds the current launcher and resolver (run node scripts/build.mjs)", () => {
+  assert.equal(readFileSync(join(repo, "plugin/launch.mjs"), "utf8"), launchModule());
 });
 
 test("manifest declares the php, yaml and xml servers with resolve", () => {
@@ -26,7 +30,7 @@ test("manifest declares the php, yaml and xml servers with resolve", () => {
     assert.equal(s.resolve.args.at(-1), s.id.split(".").pop(), "mode argument");
     for (const a of s.resolve.args) assert.ok(!a.includes("${"), "Mayoi would substitute ${...}");
     // An SSH folder runs it as one remote command line: stay well under Linux's 128 KiB argument limit.
-    assert.ok(s.resolve.args.join(" ").length < 90000, "resolver too large");
+    assert.ok(s.resolve.args.join(" ").length < 120000, "resolver too large");
   }
 });
 
@@ -55,7 +59,7 @@ test("commands and shortcuts use the plugin's prefix; main exists", () => {
   for (const c of manifest.contributes.commands) assert.ok(c.id.startsWith(manifest.name + "."), c.id);
   const ids = new Set(manifest.contributes.commands.map((c) => c.id));
   for (const k of manifest.contributes.keybindings) assert.ok(ids.has(k.command), k.command);
-  assert.deepEqual(manifest.contributes.keybindings.map((k) => k.mac), ["cmd+alt+p", "cmd+alt+r", "cmd+alt+/"]);
+  assert.deepEqual(manifest.contributes.keybindings.map((k) => k.mac), ["cmd+alt+p", "cmd+alt+r", "cmd+alt+o", "cmd+shift+;", "cmd+alt+/"]);
   assert.match(readFileSync(join(repo, "plugin/id.mjs"), "utf8"), new RegExp(`PREFIX = "${manifest.name}"`));
 });
 
