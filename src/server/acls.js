@@ -283,15 +283,12 @@ function callTarget(lang, text, p, file, index, base) {
     if (d) return { kind: "acl", name: d.name, useReferences: true };
     const u = r.refs.find((x) => inside(x, p));
     if (!u) return null;
-    return claimed(index, u.name, base) ? null : known(index, u.name) ? { kind: "acl", name: u.name } : null;
+    return known(index, u.name) ? { kind: "acl", name: u.name } : null;
   }
+  // Inside is_granted() / isGranted() / #[AclAncestor] the string is an ACL id even when a route or
+  // service has the same name (Oro often names a view route and its ACL alike).
   const u = twigRefs(text).find((x) => inside(x, p));
-  return u && !claimed(index, u.name, base) && known(index, u.name) ? { kind: "acl", name: u.name } : null;
-}
-
-function claimed(index, name, base) {
-  if (base && base.kind !== "maybeService") return true;
-  return !!(index.service(name).length || index.param(name).length || index.route(name).length);
+  return u && known(index, u.name) ? { kind: "acl", name: u.name } : null;
 }
 
 const isAcl = (t) => t && t.kind === "acl";

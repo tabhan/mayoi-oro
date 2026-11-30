@@ -297,7 +297,7 @@ test("acls: Twig and PHP uses are found in calls only", async () => {
   assert.equal(list.filter((u) => u.file.endsWith("AclChecker.php")).length, 1);
 });
 
-test("acls: only ids of ACL calls and keys resolve; other meanings of the string win", () => {
+test("acls: only ids of ACL calls and keys resolve; inside a call the ACL wins over a same-named route", () => {
   const platform = require("../src/server/platform.js");
   const fake = (o = {}) => ({
     _platform: new Map([["acl", new Map()]]),
@@ -308,12 +308,11 @@ test("acls: only ids of ACL calls and keys resolve; other meanings of the string
   const t = (lang, text, needle, idx, base = null) => platform.target(lang, text, { line: 0, character: text.indexOf(needle) + 2 }, "/p/a." + lang, idx, base);
   assert.deepEqual(t("twig", call, "my_acl", fake()), { kind: "acl", name: "my_acl" });
   assert.equal(t("twig", plain, "my_acl", fake()), null);
-  assert.equal(t("twig", call, "my_acl", fake({ route: true })), null);
+  assert.deepEqual(t("twig", call, "my_acl", fake({ route: true })), { kind: "acl", name: "my_acl" });
   const php = "$c->isGranted('my_acl');", base = { kind: "maybeService", id: "my_acl" };
   assert.deepEqual(t("php", php, "my_acl", fake(), base), { kind: "acl", name: "my_acl" });
   assert.equal(t("php", "return ['my_acl'];", "my_acl", fake(), base), null);
-  assert.equal(t("php", php, "my_acl", fake({ svc: true }), base), null);
-  assert.equal(t("php", php, "my_acl", fake(), { kind: "class", name: "A\\B" }), null);
+  assert.deepEqual(t("php", php, "my_acl", fake({ svc: true }), base), { kind: "acl", name: "my_acl" });
   // An unknown id keeps the default meaning.
   assert.equal(t("twig", "{{ is_granted('other_acl') }}", "other_acl", fake()), null);
   // YAML: the key names the id.

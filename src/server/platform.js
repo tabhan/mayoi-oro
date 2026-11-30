@@ -35,11 +35,12 @@ module.exports = {
   usageFile: grids.usageFile,
   usages: (index, text, file) => grids.usages(index, text, file).concat(actions.usages(index, text, file), acls.usages(index, text, file)),
   // ACL keys and acls.yml first (the key names the id); then names in actions.yml; grids keep the
-  // strings of Twig and PHP over operations; ACL calls (is_granted, isGranted, AclAncestor) last.
+  // strings of Twig and PHP over operations. ACL calls (is_granted, isGranted, AclAncestor) come
+  // before both: the call says the string is an ACL id.
   target: (lang, text, pos, file, index, base) => acls.target(lang, text, pos, file, index, base)
+    || acls.callTarget(lang, text, pos, file, index, base)
     || (actions.isActionsFile(file) && lang === "yaml" ? actions.target(lang, text, pos, file, index, base) : null)
-    || grids.target(lang, text, pos, file, index, base) || actions.target(lang, text, pos, file, index, base)
-    || acls.callTarget(lang, text, pos, file, index, base),
+    || grids.target(lang, text, pos, file, index, base) || actions.target(lang, text, pos, file, index, base),
   definitions: first([grids.definitions, actions.definitions, acls.definitions]),
   references: async (index, t) => (await grids.references(index, t)) || (await actions.references(index, t)) || acls.references(index, t),
   hover: first([grids.hover, actions.hover, acls.hover]),
