@@ -6,7 +6,8 @@ import { PREFIX } from "./id.mjs";
 type Route = { name: string; path: string; methods: string[]; controller: string; file: string; line: number };
 
 // Go to Route: the routes the language servers indexed (routes.json in the storage folder).
-commands.register(PREFIX + ".goToRoute", async () => {
+// Exported for plugins built on this one, which may dispose of it when they replace it.
+export const goToRouteCommand = commands.register(PREFIX + ".goToRoute", async () => {
   const root = await workspace.root();
   if (!root) return;
   const storage = settings.get<string>("storagePath") || ".mayoi/" + PREFIX;
