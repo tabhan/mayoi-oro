@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { fixtureRepo, runServerResolver } from "./helpers.mjs";
 import { Client, places } from "./client.mjs";
-import { definitionItems, typeChoices } from "../plugin/oro-items.mjs";
+import { ALL, SOURCES, countTypes, definitionItems, sourcesFor, typeChoices } from "../plugin/oro-items.mjs";
 
 const require = createRequire(import.meta.url);
 const { Index } = require("../src/server/index.js");
@@ -255,6 +255,19 @@ test("search box: bundles and templates are types of their own, and part of All 
   assert.deepEqual(of("template").filter((i) => i.label === "@AcmeCatalog/Brand/view.html.twig").map((i) => i.file), [OVERRIDE, VIEW]);
   // Layout block themes have names too: Oro's themes use them.
   assert.ok(of("template").some((i) => i.label === "@AcmeCatalog/layouts/default/acme_catalog_frontend_brand_view/brand.html.twig"));
-  const choices = typeChoices(all, null).map((c) => [c.label, c.description]);
-  assert.deepEqual(choices.slice(0, 4), [["All types", String(all.length)], ["bundle", String(of("bundle").length)], ["datagrid", "1"], ["template", String(of("template").length)]]);
+  const counts = countTypes(all, [].concat(...SOURCES.map((s) => s.types)));
+  const choices = Object.fromEntries(typeChoices(counts, null).map((c) => [c.label, c.description]));
+  assert.equal(choices["All types"], String(all.length));
+  assert.equal(choices.bundle, String(of("bundle").length));
+  assert.equal(choices.datagrid, "1");
+  assert.equal(choices.template, String(of("template").length));
+  assert.equal(choices.route, "0");
+  // A type is read from its own index file only.
+  assert.deepEqual(sourcesFor("template").map((s) => s.name), ["templates.json"]);
+  assert.deepEqual(sourcesFor("bundle").map((s) => s.name), ["bundles.json"]);
+  assert.deepEqual(sourcesFor("route").map((s) => s.name), ["routes.json"]);
+  assert.deepEqual(sourcesFor("JS module").map((s) => s.name), ["oro.json"]);
+  assert.deepEqual(sourcesFor("a type of a newer server").map((s) => s.name), ["oro.json"]);
+  assert.deepEqual(sourcesFor(ALL).map((s) => s.name), ["oro.json", "routes.json", "bundles.json", "templates.json"]);
+  assert.deepEqual(SOURCES[2].make(bundles), of("bundle"));
 });

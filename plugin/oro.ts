@@ -1,9 +1,10 @@
 // Oro commands, on top of the Symfony ones (./symfony.ts). Ids use PREFIX (./id.mjs).
 import { openFile, openFileCommand, refreshFilesCommand } from "./main.ts";
-import { goToBundleCommand, goToClass, goToClassCommand, goToRouteCommand, goToTemplateCommand, indexFiles, storageDir } from "./symfony.ts";
+import { goToBundleCommand, goToClass, goToClassCommand, goToRouteCommand, goToTemplateCommand, indexFiles, largeItems, serverLanguages, storageDir } from "./symfony.ts";
 import { commands, storage, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
-import { ALL, CLASSES, FILES, TRANSLATIONS, definitionItems, translationItems, typeChoices } from "./oro-items.mjs";
+import { ALL, CLASSES, FILES, TRANSLATIONS, countTypes, placeOf, sourcesFor, translationItems, typeChoices } from "./oro-items.mjs";
+import { pickLarge, timer } from "./pick.mjs";
 
 type Item = { label: string; description?: string; detail?: string; file: string; line: number; type?: string };
 
@@ -12,40 +13,67 @@ type Item = { label: string; description?: string; detail?: string; file: string
 // refreshes itself (Rebuild Index does it too), so those commands go.
 for (const c of [openFileCommand, refreshFilesCommand, goToRouteCommand, goToClassCommand, goToTemplateCommand, goToBundleCommand]) c.dispose();
 
+// This plugin has a language server for HTML templates too.
+serverLanguages.push("html");
+
+// The counts the first box shows: {type: count}, as each index file was last read, kept per folder.
+const COUNTS = "oroSymbolCounts", TYPE = "oroSymbolType";
+const counted = new Map<string, unknown>(); // index file -> the items last counted
+function count(name: string, types: string[], items: Item[]) {
+  if (counted.get(name) === items) return;
+  counted.set(name, items);
+  const old = storage.get<{ [type: string]: number }>(COUNTS, { folder: true }) || {};
+  const now = Object.assign({}, old, countTypes(items, types));
+  if (JSON.stringify(now) !== JSON.stringify(old)) storage.set(COUNTS, now, { folder: true });
+}
+
 // Go to Oro Definition: one entry point for everything the plugin can search. A first box picks
-// what to search (the last choice comes first, so Enter repeats it):
-// - All types, or one of the Oro definitions the language servers indexed (oro.json in the
-//   storage folder: datagrids, operations, action groups, ACL resources, workflows, menus, JS
-//   modules), the routes (routes.json), the bundles (bundles.json: a bundle opens its class) or
-//   the Twig templates by the name Twig loads them by (templates.json);
-// - PHP class (classes.json) and translation (translations.json): large lists, read only when
-//   chosen and not part of All types;
+// what to search (the last choice comes first, so Enter repeats it). It shows at once: nothing
+// is read before the choice, and then only the index file of that type (in the storage folder):
+// - All types, or one of the Oro definitions the language servers indexed (oro.json: datagrids,
+//   operations, action groups, ACL resources, workflows, menus, JS modules), the routes
+//   (routes.json), the bundles (bundles.json: a bundle opens its class) or the Twig templates by
+//   the name Twig loads them by (templates.json);
+// - PHP class (classes.json) and translation (translations.json): large lists, not part of All
+//   types, read as the pick items the servers write (classes.items.json, translations.items.json);
 // - File (incl. vendor), which runs Open File (incl. vendor).
 // A second box lists the definitions of that type. An index file that is missing is built first
 // (indexFiles), whether or not a language server runs.
 commands.register(PREFIX + ".goToOroSymbol", async () => {
   const at = await storageDir("Go to Oro Definition");
   if (!at) return;
-  const read = await indexFiles(at, ["oro.json", "routes.json", "bundles.json", "templates.json"]);
-  if (!read) return;
-  const all = definitionItems(read[0], read[1], read[2], read[3]);
-  const kind = await window.pick(typeChoices(all, storage.get<string>("oroSymbolType", { folder: true })),
+  const last = storage.get<string>(TYPE, { folder: true });
+  const kind = await window.pick(typeChoices(storage.get(COUNTS, { folder: true }), last),
     { placeholder: "Search what? (Enter repeats the last choice)" });
   if (!kind) return;
-  storage.set("oroSymbolType", kind.type, { folder: true });
+  if (kind.type !== last) storage.set(TYPE, kind.type, { folder: true });
   if (kind.type === FILES) { await openFile(); return; }
   if (kind.type === CLASSES) { await goToClass(); return; }
-  let items: Item[] = kind.type === ALL ? all : all.filter((s: Item) => s.type === kind.type);
+  const none = () => window.notify("Nothing of that type is indexed. Rebuild Index reads the project again.");
+  const t = timer();
   if (kind.type === TRANSLATIONS) {
-    const t = await indexFiles(at, ["translations.json"]);
-    if (!t) return;
-    items = translationItems(t[0]);
-  }
-  if (!items.length) {
-    await window.notify("Nothing of that type is indexed. Rebuild Index reads the project again.");
+    const items = await largeItems(at, "translations.json", "translations.items.json", translationItems);
+    if (!items) return;
+    if (!items.length) { await none(); return; }
+    t.lap("list");
+    const picked = pickLarge(window, items, { placeholder: "Go to a translation by key or text" });
+    t.lap("hand-off");
+    console.log("Go to Oro Definition: " + items.length + " translations; " + t.text());
+    const it = await picked;
+    if (it && it.detail) { const p = placeOf(it.detail); await workspace.open(p.file, { line: p.line + 1 }); }
     return;
   }
-  const it = await window.pick(items, { placeholder: kind.type === ALL ? "Go to a definition, route, bundle or template by name"
-    : kind.type === TRANSLATIONS ? "Go to a translation by key or text" : "Go to a " + kind.type + " by name" });
+  const sources = sourcesFor(kind.type);
+  const read = await indexFiles<Item[]>(at, sources.map((s: { name: string; make: (data: unknown) => Item[] }) => ({ name: s.name, as: "definitions", make: s.make })));
+  if (!read) return;
+  sources.forEach((s: { name: string; types: string[] }, i: number) => count(s.name, s.types, read[i]));
+  let items: Item[] = read.length === 1 ? read[0] : ([] as Item[]).concat(...read);
+  if (kind.type !== ALL) items = items.filter((s) => s.type === kind.type);
+  if (!items.length) { await none(); return; }
+  t.lap("list");
+  const picked = window.pick(items, { placeholder: kind.type === ALL ? "Go to a definition, route, bundle or template by name" : "Go to a " + kind.type + " by name" });
+  t.lap("hand-off");
+  console.log("Go to Oro Definition: " + items.length + " of " + kind.type + "; " + t.text());
+  const it = await picked;
   if (it) await workspace.open(it.file, { line: it.line + 1 });
 });

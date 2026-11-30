@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fixtureRepo, runServerResolver } from "./helpers.mjs";
 import { Client, places } from "./client.mjs";
-import { translationItems, typeChoices, definitionItems } from "../plugin/oro-items.mjs";
+import { countTypes, placeOf, translationItems, typeChoices, definitionItems } from "../plugin/oro-items.mjs";
+
 
 const require = createRequire(import.meta.url);
 const { Index } = require("../src/server/index.js");
@@ -161,20 +162,43 @@ test("translations.json and the search box: key as label, [locale domain] text a
   const data = trans.list(index);
   assert.deepEqual(data.map((f) => f.slice(0, 3)), [[JS, "en", "jsmessages"], [MSG, "en", "messages"], [VAL, "en", "validators"],
     [WF, "en", "workflows"], [FR, "fr", "messages"]]);
-  const items = translationItems(data);
+  const items = await translationItems(data);
   assert.deepEqual(items.find((i) => i.label === "acme.trans.nested.label"),
-    { label: "acme.trans.nested.label", description: "[en messages] Nested label", detail: MSG + ":4", file: MSG, line: 3 });
+    { label: "acme.trans.nested.label", description: "[en messages] Nested label", detail: MSG + ":4" });
+  assert.deepEqual(placeOf(MSG + ":4"), { file: MSG, line: 3 });
+  assert.deepEqual(placeOf("C:/x/messages.en.yml:12"), { file: "C:/x/messages.en.yml", line: 11 });
   assert.equal(items.find((i) => i.label === "acme.trans.block").description, "[en messages] First line Second line");
   assert.equal(items.length, 15);
+  let pauses = 0;
+  const big = [["f.yml", "en", "messages", Array.from({ length: 6000 }, (_, i) => ["k" + i, i, "v"])], ["g.yml", "en", "messages", [["k", 0, "v"]]]];
+  assert.equal((await translationItems(big, async () => { pauses++; })).length, 6001);
+  assert.equal(pauses, 1, "a pause every 5000 keys");
+  // The servers write the same items, ready for the pick box.
+  assert.deepEqual(require("../src/server/symbols.js").translationItems(data), items);
   // The server writes it to the storage folder.
   let stored = null;
   for (let i = 0; i < 100 && !stored; i++) {
     try { stored = JSON.parse(readFileSync(join(root, ".mayoi/tabhan-oro/translations.json"), "utf8")); } catch (e) { await new Promise((r) => setTimeout(r, 100)); }
   }
   assert.deepEqual(stored, data);
+  let ready = null;
+  for (let i = 0; i < 100 && !ready; i++) {
+    try { ready = JSON.parse(readFileSync(join(root, ".mayoi/tabhan-oro/translations.items.json"), "utf8")); } catch (e) { await new Promise((r) => setTimeout(r, 100)); }
+  }
+  assert.deepEqual(ready, items);
   // Classes and translations are choices of their own, not part of All types.
   const all = definitionItems([{ type: "datagrid", name: "g", file: "f.yml", line: 1 }], [{ name: "r", path: "/r", methods: ["GET"], controller: "", file: "r.yml", line: 0 }]);
-  assert.deepEqual(typeChoices(all, "translation").map((c) => [c.label, c.description]), [["translation", "keys and texts, every locale"],
-    ["All types", "2"], ["datagrid", "1"], ["route", "1"], ["PHP class", "every class, interface, trait and enum, vendor included"],
+  const counts = Object.assign(countTypes(all.filter((i) => i.type !== "route"), ["datagrid", "operation"]), countTypes(all.filter((i) => i.type === "route"), ["route"]));
+  assert.deepEqual(counts, { datagrid: 1, operation: 0, route: 1 });
+  const row = (c) => [c.label, c.description];
+  assert.deepEqual(typeChoices(counts, "translation").map(row), [["translation", "keys and texts, every locale"],
+    ["All types", ""], ["ACL", ""], ["JS module", ""], ["action group", ""], ["bundle", ""], ["datagrid", "1"], ["menu", ""], ["operation", "0"],
+    ["route", "1"], ["template", ""], ["workflow", ""], ["PHP class", "every class, interface, trait and enum, vendor included"],
     ["File (incl. vendor)", "every file, vendor included"]]);
+  // Before any index file was read the box has every type, without counts; once all were, All types has the sum.
+  assert.deepEqual(typeChoices(null, null).map(row).slice(0, 3), [["All types", ""], ["ACL", ""], ["JS module", ""]]);
+  assert.equal(typeChoices(undefined, "gone").length, 14);
+  const full = { ACL: 1, "JS module": 2, "action group": 3, bundle: 4, datagrid: 5, menu: 6, operation: 7, route: 8, template: 9, workflow: 10 };
+  assert.deepEqual(typeChoices(full, "route").map(row).slice(0, 2), [["route", "8"], ["All types", "55"]]);
+  assert.ok(typeChoices(Object.assign({ "new kind": 2 }, full), null).some((c) => c.label === "new kind" && c.description === "2"));
 });
