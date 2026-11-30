@@ -89,6 +89,23 @@ Grids are read from every bundle's `Resources/config/oro/datagrids.yml` and from
   use it: `extends` values, layout YAML under `Resources/views/layouts`, Twig templates (bundle views) and PHP in
   `src/`. PHP in vendor bundles is not scanned.
 
+### Operations and action groups
+
+Operations and action groups are read from every bundle's `Resources/config/oro/actions.yml` (`operations:` and
+`action_groups:`). A name defined in several files lists all of them.
+
+- In `actions.yml`, Go to Definition on `extends` and `substitute_operation` opens the operation's definitions; on
+  `action_group:` values and `action_groups:` lists, the action group's definitions; on items of `datagrids:` and
+  `exclude_datagrids:`, the grids; on `routes:` and `exclude_routes:`, the routes. `replace:` lists option names,
+  so it is not followed.
+- Go to Definition on a quoted operation or action group name in Twig or PHP opens its definitions. Names written
+  in capitals only (`DELETE`, `UPDATE`, `CLONE`) are not followed there; a service, parameter, route or grid of
+  the same name wins.
+- Hover shows the definition files and, for operations, the `extends` chain.
+- Go to Definition or Find References on a name key under `operations:` or `action_groups:` lists the uses:
+  `extends`, `substitute_operation`, `action_group` values and Twig and PHP strings (the same scan as grids).
+  A name that is both an operation and an action group opens the operation in Twig and PHP.
+
 ### Twig
 
 Mayoi highlights `.twig` files already. The plugin adds a language server for them, and Twig lookups in the other

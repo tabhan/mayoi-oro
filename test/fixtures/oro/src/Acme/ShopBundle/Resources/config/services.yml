@@ -1,0 +1,3 @@
+services:
+    acme.shop.operation:
+        class: Acme\ShopBundle\Provider\GridProvider

@@ -1,0 +1,43 @@
+operations:
+    acme_shop_clone:
+        extends: acme_base_op
+        label: acme.shop.clone
+        datagrids:
+            - users-grid
+            - acme-shop-grid
+        exclude_datagrids: [base-grid]
+        routes:
+            - acme_shop_list
+            - oro_user_profile
+        exclude_routes:
+            - acme_shop_list
+        entities:
+            - Oro\Bundle\UserBundle\Entity\User
+        service: acme.shop.operation
+        frontend_options:
+            template: '@AcmeShop/Shop/list.html.twig'
+        form_options:
+            attribute_fields:
+                entity:
+                    form_type: Acme\ShopBundle\Provider\GridProvider
+        action_groups:
+            - acme_user_group
+        actions:
+            - '@run_action_group':
+                action_group: acme_shop_group
+    acme_shop_replacer:
+        substitute_operation: acme_base_op
+        extends: acme_shop_clone
+        replace: [acme_base_op]
+    acme_cycle_a:
+        extends: acme_cycle_b
+    acme_cycle_b:
+        extends: acme_cycle_a
+    DELETE:
+        exclude_datagrids:
+            - acme-shop-grid
+
+action_groups:
+    acme_shop_group:
+        actions:
+            - '@run_action_group': {action_group: acme_user_group}

@@ -1,0 +1,16 @@
+operations:
+    acme_base_op:
+        extends: CLONE
+        label: acme.base
+    acme_shop_clone:
+        label: acme.shop.clone.override
+    DELETE:
+        label: oro.action.delete
+    CLONE:
+        label: oro.action.clone
+
+action_groups:
+    acme_shop_group:
+        actions: []
+    acme_user_group:
+        actions: []
