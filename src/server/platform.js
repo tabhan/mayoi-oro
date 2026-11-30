@@ -35,7 +35,8 @@ module.exports = {
 
   // The target under the cursor, after the default logic: lang is yaml, xml,
   // php, twig or javascript, base the default target (or null). Returns a target that
-  // replaces it, or nothing to keep it.
+  // replaces it, or nothing to keep it. For javascript it is first called while
+  // the index may still be building and must find its targets from the text.
   target(lang, text, pos, file, index, base) { void lang; void text; void pos; void file; void index; void base; return null; },
 
   // Places for a platform target (definitions), or null when it is not the

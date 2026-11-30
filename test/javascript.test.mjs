@@ -2,7 +2,7 @@
 // typescript-language-server's when it is installed (the proxy in front of it).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -73,9 +73,29 @@ test("module strings are told from other strings", () => {
     "var a = require('m/x');", "define(['a', 'm/x'], function() {});", "define('name', [\n  'a', /* c */\n  'm/x'\n], f);", "require(['m/x'], f);"]) {
     assert.deepEqual(at(src, "m/x"), { kind: "jsModule", name: "m/x" }, src);
   }
-  for (const src of ["var a = 'm/x';", "call('m/x');", "var l = ['a', 'm/x'];", "define(['a'], function() { return ['m/x']; });", "from('a b m/x')"]) {
+  for (const src of ["var a = 'm/x';", "call('m/x');", "var l = ['a', 'm/x'];", "define(['a'], function() { return ['m/x']; });", "from('a b m/x')",
+    "x.require('m/x');", "$.import('m/x');", "obj.define(['m/x']);"]) {
     assert.equal(at(src, "m/x"), null, src);
   }
+  // A list full of comments followed by a plain string fails fast.
+  const long = "define([" + "'a', /* c */ ".repeat(200) + "'b'], function() { var s = 'm/x'; });";
+  const t = Date.now();
+  assert.equal(at(long, "m/x"), null);
+  assert.ok(Date.now() - t < 200, "slow: " + (Date.now() - t) + " ms");
+  assert.deepEqual(at("define([" + "'a', /* c */ // d\n".repeat(200) + "'m/x'], f);", "m/x"), { kind: "jsModule", name: "m/x" });
+});
+
+test("a file comes before a folder of the same name; a package's main before its index", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tabhan-js-"));
+  for (const d of ["lib/menu", "node_modules/kit/src"]) mkdirSync(join(dir, d), { recursive: true });
+  for (const f of ["app.js", "lib/menu.js", "lib/menu/index.js", "node_modules/kit/index.js", "node_modules/kit/src/main.js"]) writeFileSync(join(dir, f), "");
+  writeFileSync(join(dir, "node_modules/kit/package.json"), JSON.stringify({ main: "src/main" }));
+  const r = (name) => js.resolve(dir, name, join(dir, "app.js"))?.replace(dir + "/", "") ?? null;
+  assert.equal(r("./lib/menu"), "lib/menu.js");
+  assert.equal(r("./lib/menu/index"), "lib/menu/index.js");
+  assert.equal(r("kit"), "node_modules/kit/src/main.js");
+  assert.equal(r("kit/index"), "node_modules/kit/index.js");
+  assert.equal(r("nope"), null);
 });
 
 test("resolver: without typescript-language-server the server runs on its own", () => {
