@@ -12,6 +12,8 @@
 const fs = require("fs");
 const path = require("path");
 const php = require("./php");
+const { lineStarts, positionAt } = require("./text");
+const { MAX_LINE } = require("./files");
 const { oroName, rel, read, listed, def, ref, onKey, hit, lineAt, scan, scanText, uniq, known, has, all } = require("./oroconfigs");
 
 const CONFIGURATION = /[\\/]DependencyInjection[\\/]Configuration\.php$/;
@@ -122,29 +124,22 @@ function usages(index, text, file) {
     .map((x) => ({ type: "config", id: x.name, line: x.line, character: x.character, length: x.length }));
 }
 
-// Field names in the YAML files of the index (service arguments, expressions, conditions): read
-// on first use, once per state of the index.
-let cache = null;
-async function yamlUses(index) {
-  if (cache && cache.gen === index._platform) return cache.map;
-  const gen = index._platform, map = new Map();
-  let n = 0;
-  for (const file of [...index.files.keys()]) {
-    if (!/\.ya?ml$/.test(file)) continue;
-    const text = index.open.has(file) ? index.open.get(file) : await fs.promises.readFile(file, "utf8").catch(() => "");
-    TOKEN.lastIndex = 0;
-    let m;
-    while ((m = TOKEN.exec(text))) {
-      if (!isField(index, m[1]) || !free(index, m[1])) continue;
-      const before = text.slice(text.lastIndexOf("\n", m.index) + 1, m.index);
-      if (/^\s*#/.test(before) || TAG.test(before)) continue;
-      if (!map.has(m[1])) map.set(m[1], []);
-      map.get(m[1]).push(Object.assign({ file }, php.posOf(text, m.index, m[1].length)));
-    }
-    if (++n % 200 === 0) await new Promise((r) => setImmediate(r));
+// Field names in the YAML files of the index (service arguments, expressions, conditions): part
+// of the usage scan (platform.usageIndexed), which keeps them per file.
+function configUses(index, text, file) {
+  if (!/\.ya?ml$/.test(file) || !has(index, "config.field") && !has(index, "config.setting")) return [];
+  const out = [];
+  let starts = null;
+  TOKEN.lastIndex = 0;
+  let m;
+  while ((m = TOKEN.exec(text))) {
+    if (!isField(index, m[1]) || !free(index, m[1])) continue;
+    const before = text.slice(text.lastIndexOf("\n", m.index) + 1, m.index);
+    if (before.length > MAX_LINE || /^\s*#/.test(before) || TAG.test(before)) continue;
+    const p = positionAt(starts || (starts = lineStarts(text)), m.index);
+    out.push({ type: "config", id: m[1], line: p.line, character: p.character, length: m[1].length });
   }
-  cache = { gen, map };
-  return map;
+  return out;
 }
 
 // ---- cursor ----
@@ -197,9 +192,8 @@ function definitions(index, t) {
 async function references(index, t) {
   if (!isConfig(t)) return null;
   const u = await index.usages();
-  const y = await yamlUses(index);
   return uniq(index.platformDefs("config.field", t.name).concat(index.platformDefs("config.setting", t.name),
-    index.platformDefs("config.ref", t.name), y.get(t.name) || [], u.list.filter((x) => x.type === "config" && x.id === t.name)));
+    index.platformDefs("config.ref", t.name), u.of("config", t.name)));
 }
 
 function hover(index, t) {
@@ -214,4 +208,4 @@ function hover(index, t) {
   return lines.join("\n");
 }
 
-module.exports = { extraFiles, indexFile, usages, target, lateTarget, definitions, references, hover, settings };
+module.exports = { extraFiles, indexFile, usages, configUses, target, lateTarget, definitions, references, hover, settings };

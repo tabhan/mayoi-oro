@@ -10,6 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const yaml = require("./yaml");
 const php = require("./php");
+const { readText } = require("./files");
 
 const posix = (f) => f.split(path.sep).join("/");
 const API_FILE = /\/Resources\/config\/oro\/api(_[\w.\-]+)?\.yml$/;
@@ -89,7 +90,8 @@ const BUILTIN = new Set(["int", "integer", "string", "bool", "boolean", "float",
 function classText(index, cls) {
   const f = cls && index.autoload.file(cls);
   if (!f) return null;
-  try { return { file: f, text: fs.readFileSync(f, "utf8") }; } catch (e) { return null; }
+  const text = readText(f);
+  return text === null ? null : { file: f, text };
 }
 
 // The class a property declared at offset off holds: Doctrine's targetEntity, the declared type or @var.

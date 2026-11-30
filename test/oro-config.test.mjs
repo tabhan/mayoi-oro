@@ -236,8 +236,11 @@ test("usages: the lazy scan finds fields, features and placeholders", async () =
   const u = await index.usages();
   // Each place once: a bundle's views are read as a view folder and as part of src/.
   const of = (type) => [...new Set(u.list.filter((x) => x.type === type).map((x) => x.file.replace(index.root + "/", "") + ":" + (x.line + 1) + " " + x.id))].sort();
+  // Twig, PHP and layout YAML, and the values of the indexed config files (kept by the scan per file).
   assert.deepEqual(of("config"), [LAYOUT + ":7 acme_config.limit", PHP + ":15 acme_config.enabled", TWIG + ":2 acme_config.enabled",
-    TWIG + ":5 acme_config.hidden_setting"].sort());
+    TWIG + ":5 acme_config.hidden_setting", FEAT + ":4 acme_config.enabled", FEAT + ":16 acme_config.limit", PH + ":14 acme_config.enabled",
+    SERVICES + ":5 acme_config.enabled", SYS + ":10 acme_config.enabled", SYS + ":13 acme_config.limit", SYS + ":25 acme_config.enabled",
+    SYS + ":26 acme_config.limit", SYS + ":30 acme_config.enabled"].sort());
   assert.deepEqual(of("feature"), [LAYOUT + ":7 acme_child_feature", PHP + ":9 acme_feature", TWIG + ":1 acme_feature"].sort());
   assert.deepEqual(of("placeholder"), [TWIG + ":3 acme_config_buttons", TWIG + ":4 acme_config_buttons"]);
 });

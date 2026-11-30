@@ -8,6 +8,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const { readText } = require("./files");
 const yaml = require("./yaml");
 
 const posix = (f) => f.split(path.sep).join("/");
@@ -55,11 +56,11 @@ const aclCache = new WeakMap();
 function aclsOf(index, name) {
   const all = index._platform && index._platform.get("acl");
   if (!all) return [];
-  let m = aclCache.get(all);
+  let m = aclCache.get(index._platform); // a new map with every change of the platform's entries
   if (!m) {
     m = new Map();
     for (const defs of all.values()) for (const d of defs) if (d.cls) { if (!m.has(d.cls)) m.set(d.cls, []); m.get(d.cls).push(d); }
-    aclCache.set(all, m);
+    aclCache.set(index._platform, m);
   }
   return m.get(name) || [];
 }
@@ -100,7 +101,8 @@ function ownConfig(index, name) {
   const file = index.autoload.file(name);
   if (!file) return [];
   let text = index.open.get(file);
-  if (text === undefined) { try { text = fs.readFileSync(file, "utf8"); } catch (e) { return []; } }
+  if (text === undefined) text = readText(file);
+  if (text === null) return [];
   const end = text.search(/^[^\n*/#]*?\b(?:class|interface|trait|enum)\s+\w/m);
   const head = end < 0 ? text : text.slice(0, end);
   const lineOf = (i) => head.slice(0, i).split("\n").length;

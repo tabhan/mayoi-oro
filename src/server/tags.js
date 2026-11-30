@@ -11,6 +11,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const { readText } = require("./files");
 const yaml = require("./yaml");
 const { scalarAt } = require("./cursor");
 const { isDefFile } = require("./datagrids");
@@ -204,14 +205,20 @@ function references(index, t) {
   return uniq(defs.concat(t.groups.some((g) => KEYED.has(g)) && defs.length ? index.platformDefs("tag.use", t.name) : []));
 }
 
-// First paragraph of the doc comment above the class.
+// First paragraph of the doc comment above the class. The class is found first and the comment
+// that ends right above it second: a search for "comment, then class" would start at every comment.
 function docOf(file, short) {
-  let text;
-  try { text = fs.readFileSync(file, "utf8"); } catch (e) { return ""; }
-  const m = new RegExp("/\\*\\*((?:(?!\\*/)[\\s\\S])*)\\*/\\s*(?:#\\[[^\\n]*\\]\\s*)*(?:(?:final|abstract|readonly)\\s+)*class\\s+" + short + "\\b").exec(text);
-  if (!m) return "";
+  const text = readText(file);
+  if (text === null) return "";
+  const decl = new RegExp("^[ \\t]*(?:(?:final|abstract|readonly)[ \\t]+)*class[ \\t]+" + short + "\\b", "m").exec(text);
+  if (!decl) return "";
+  const end = text.lastIndexOf("*/", decl.index);
+  // Between the comment and the class: attributes only.
+  if (end < 0 || !/^\s*(?:#\[[^\n]*\]\s*)*$/.test(text.slice(end + 2, decl.index))) return "";
+  const start = text.lastIndexOf("/**", end);
+  if (start < 0 || text.indexOf("*/", start) !== end) return "";
   const out = [];
-  for (const raw of m[1].split("\n")) {
+  for (const raw of text.slice(start + 3, end).split("\n")) {
     const s = raw.replace(/^\s*\*?\s?/, "").trimEnd();
     if (!s.trim()) { if (out.length) break; continue; }
     if (/^\s*@/.test(s) || /^(Usage|Example)s?:/i.test(s)) break;
@@ -238,4 +245,4 @@ function hover(index, t) {
   return lines.join("\n");
 }
 
-module.exports = { indexFile, target, definitions, references, hover };
+module.exports = { indexFile, target, definitions, references, hover, docOf };

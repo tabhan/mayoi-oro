@@ -8,6 +8,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const { MAX_SIZE } = require("./files");
 const yaml = require("./yaml");
 const php = require("./php");
 const assets = require("./assets");
@@ -131,13 +132,15 @@ function readFile(index, f, old) {
   let st;
   try { st = fs.statSync(f); } catch (e) { return null; }
   if (old && old.src === undefined && old.mtime === st.mtimeMs && old.size === st.size) return old;
-  if (st.size > 2 * 1024 * 1024) return null; // as the index: skip huge files
+  if (st.size > MAX_SIZE) return null; // as the index: skip huge files
   try { return { mtime: st.mtimeMs, size: st.size, text: fs.readFileSync(f, "utf8") }; } catch (e) { return null; }
 }
 
 function scan(index) {
   let s = scans.get(index);
-  if (s && Date.now() - s.at < 3000 && s.bundles === index.bundles) {
+  // The files are looked at again after a save (in any server: index.saves), a new index, and
+  // once a minute for what changed outside the editor; a document's change is seen at once.
+  if (s && s.saves === index.saves && Date.now() - s.at < 60000 && s.bundles === index.bundles) {
     let same = true;
     for (const [f, e] of s.files) if ((index.open.get(f) !== undefined || e.src !== undefined) && index.open.get(f) !== e.src) same = false;
     if (same) return s;
@@ -164,7 +167,7 @@ function scan(index) {
     }
     files.set(f, e);
   }
-  s = { at: Date.now(), bundles: index.bundles, files, themes: new Map(), by: { add: new Map(), ref: new Map(), import: new Map(), type: new Map() },
+  s = { at: Date.now(), saves: index.saves, bundles: index.bundles, files, themes: new Map(), by: { add: new Map(), ref: new Map(), import: new Map(), type: new Map() },
     folders: new Map() };
   for (const e of files.values()) {
     if (!e.update) {

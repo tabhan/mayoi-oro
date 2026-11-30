@@ -18,6 +18,7 @@ const js = require("./js");
 const platform = require("./platform");
 const classes = require("./classes");
 const twig = require("./twig");
+const { MAX_LINE } = require("./files");
 
 const mode = process.argv[2] || "yaml";
 const out = process.stdout;
@@ -243,6 +244,13 @@ const proxied = mode === "php" || mode === "javascript" && !!process.env.TABHAN_
 // How long a request waits for an index that is still building before it is answered
 // without it (the proxies: with the upstream server's answer alone).
 const INDEX_WAIT = 700;
+function lineLength(text, line) {
+  let a = 0;
+  for (let i = 0; i < line && a >= 0; i++) a = text.indexOf("\n", a) + 1 || -1;
+  if (a < 0) return 0;
+  const b = text.indexOf("\n", a);
+  return (b < 0 ? text.length : b) - a;
+}
 const delay = (ms, v) => new Promise((r) => { const t = setTimeout(() => r(v), ms); if (t.unref) t.unref(); });
 
 // The target under the cursor: {t, file}. Requests never wait for the files to be looked
@@ -254,6 +262,8 @@ async function target(params) {
   const text = docs.get(params.textDocument.uri);
   if (text === undefined || !index) return { t: null };
   const file = toPath(params.textDocument.uri);
+  // A longer line is minified code or data: nothing of ours is looked for in it.
+  if (lineLength(text, params.position.line) > MAX_LINE) return { t: null };
   const find = () => {
     let t = targetOf(text, params.position);
     try { t = platform.target(mode, text, params.position, file, index, t) || t; } catch (e) { log(String(e && e.stack || e)); }

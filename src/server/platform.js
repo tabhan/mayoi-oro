@@ -24,6 +24,7 @@ const all = (fn) => (...a) => [].concat(...fn.map((f) => f(...a) || []));
 // OroExposeLoader) load this file from every bundle.
 const ORO_LOADERS = new Set(["oro_auto", "oro_expose"]);
 const BUNDLE_ROUTING = path.join("Resources", "config", "oro", "routing.yml");
+const noRouting = new WeakMap(); // index.bundles -> the routing files that do not exist
 
 module.exports = {
   // Routing files a custom loader type loads for an import, as absolute paths:
@@ -31,9 +32,15 @@ module.exports = {
   loaderFiles(index, imp) {
     if (!ORO_LOADERS.has(imp.kind)) return [];
     const out = [];
-    for (const b of index.bundles || []) {
+    // Asked for every import on every change of the routes: the bundles without the file are
+    // remembered. A file added later is found as an indexed file.
+    const bundles = index.bundles || [];
+    if (!noRouting.has(bundles)) noRouting.set(bundles, new Set());
+    const none = noRouting.get(bundles);
+    for (const b of bundles) {
       const f = path.join(b.dir, BUNDLE_ROUTING);
-      if (index.files.has(f) || fs.existsSync(f)) out.push(f);
+      if (index.files.has(f)) out.push(f);
+      else if (!none.has(f)) { if (fs.existsSync(f)) out.push(f); else none.add(f); }
     }
     return out;
   },
@@ -101,7 +108,16 @@ const trans = require("./translations");
     indexFile: (...a) => prev.indexFile(...a).concat(trans.indexFile(...a)),
     usageFile: (f) => prev.usageFile(f) || trans.usageFile(f),
     usageDirs: trans.usageDirs,
-    usages: (...a) => prev.usages(...a).concat(trans.usages(...a)),
+    // The values of the indexed config files name translation keys and configuration fields: the
+    // usage scan reads those files for these two only (the other names of config files are
+    // indexed with the file).
+    usageIndexed: (f) => /\.(ya?ml|xml)$/.test(f) && !trans.fileInfo(f),
+    usages: (index, text, file) => {
+      const scanned = /\.(twig|php)$/.test(file) || prev.usageFile(file) || trans.usageFile(file);
+      const out = scanned ? prev.usages(index, text, file).concat(trans.usages(index, text, file)) : [];
+      if (!/\.(ya?ml|xml)$/.test(file) || !index.files || !index.files.has(file)) return out;
+      return out.concat(trans.configUses(index, text, file), require("./sysconfig").configUses(index, text, file));
+    },
     target: (lang, text, pos, file, index, base) => (lang === "html" || lang === "yaml" && trans.fileInfo(file)
       ? trans.target(lang, text, pos, file, index, base)
       : prev.target(lang, text, pos, file, index, base) || trans.target(lang, text, pos, file, index, base)),

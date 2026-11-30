@@ -14,11 +14,15 @@ const path = require("path");
 const yaml = require("./yaml");
 const { scalarAt } = require("./cursor");
 const js = require("./js");
+const { MAX_LINE } = require("./files");
 
 const posix = (f) => f.split(path.sep).join("/");
 const FILE = /\/translations\/([\w-]+)(?:\+intl-icu)?\.([A-Za-z]{2,3}(?:[_-][A-Za-z0-9]+)*)\.ya?ml$/;
 const JS_DEFAULT = ["jsmessages", "validators"]; // TranslationBundle's Configuration: js_translation.domains
-const KEY = /^[\w][\w.\-]*\.[\w.\-]*[\w]$/; // translation keys in strings have dots
+// Translation keys in strings have dots: word characters, dots and hyphens, a dot inside, a
+// word character at each end. Checked in steps: as one pattern it ran for seconds on long strings.
+const isKey = (s) => s.length <= 300 && s.includes(".") && /^[\w][\w.\-]*$/.test(s) && /[\w]$/.test(s);
+const KEY = { test: isKey };
 
 // {domain, locale} of a translations file, or null.
 function fileInfo(file) {
@@ -197,6 +201,7 @@ function target(lang, text, pos, file, index, base) {
   if (lang === "xml" && !base) return null;
   if (base && !(base.kind === "maybeService" && !index.service(base.id).length && !index.param(base.id).length && !index.route(base.id).length)) return null;
   const line = (text.split("\n")[pos.line] || "").replace(/\r$/, "");
+  if (line.length > MAX_LINE) return null;
   let name = null, start = 0, end = 0;
   if (base) {
     name = base.id;
@@ -247,13 +252,34 @@ function usages(index, text, file) {
   if (!index._platform || !index._platform.has("trans") || fileInfo(file)) return [];
   const out = [];
   const lines = text.split("\n");
-  const re = /(['"])([\w][\w.\-]*\.[\w.\-]*[\w])\1/g;
+  const re = /(['"])([\w][\w.\-]*)\1/g;
   for (let line = 0; line < lines.length; line++) {
     const l = lines[line];
-    if (l.indexOf(".") < 0 || l.indexOf("'") < 0 && l.indexOf('"') < 0) continue;
+    if (l.length > MAX_LINE || l.indexOf(".") < 0 || l.indexOf("'") < 0 && l.indexOf('"') < 0) continue; // a longer line is minified
     re.lastIndex = 0;
     let m;
-    while ((m = re.exec(l))) if (known(index, m[2])) out.push({ type: "trans", id: m[2], line, character: m.index + 1, length: m[2].length });
+    while ((m = re.exec(l))) if (isKey(m[2]) && known(index, m[2])) out.push({ type: "trans", id: m[2], line, character: m.index + 1, length: m[2].length });
+  }
+  return out;
+}
+
+// Known keys in the values of an indexed config file (YAML, XML), where a key stands bare:
+// label: oro.user.label. Part of the usage scan (platform.usageIndexed).
+function configUses(index, text, file) {
+  if (!index._platform || !index._platform.has("trans") || fileInfo(file)) return [];
+  const out = [];
+  const lines = text.split("\n");
+  const re = /[\w][\w.\-]*/g;
+  for (let line = 0; line < lines.length; line++) {
+    const l = lines[line];
+    if (l.length > MAX_LINE || l.indexOf(".") < 0 || /^\s*#/.test(l)) continue;
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(l))) {
+      const name = m[0].replace(/\.+$/, ""); // a key that ends a sentence
+      if (!name.includes(".") || /[.\-]/.test(l[m.index - 1] || "") || !known(index, name)) continue;
+      out.push({ type: "trans", id: name, line, character: m.index, length: name.length });
+    }
   }
   return out;
 }
@@ -262,21 +288,8 @@ function usages(index, text, file) {
 // JavaScript (the usage scan) and the values of the indexed config files.
 async function references(index, t) {
   if (!isTrans(t)) return null;
-  const out = defsOf(index, { name: t.name });
-  const u = await index.usages();
-  for (const x of u.list) if (x.type === "trans" && x.id === t.name) out.push(x);
-  const re = new RegExp("(^|[^\\w.\\-])" + t.name.replace(/[.\-]/g, "\\$&") + "(?![\\w\\-]|\\.[\\w])");
-  let n = 0;
-  for (const file of index.files.keys()) {
-    if (!/\.(ya?ml|xml)$/.test(file) || fileInfo(file)) continue;
-    const text = index.open.get(file) || await fs.promises.readFile(file, "utf8").catch(() => "");
-    if (++n % 200 === 0) await new Promise((r) => setImmediate(r));
-    if (!text.includes(t.name)) continue;
-    text.split("\n").forEach((l, line) => {
-      const m = re.exec(l);
-      if (m && !/^\s*#/.test(l)) out.push({ file, line, character: m.index + m[1].length, length: t.name.length });
-    });
-  }
+  // The usage scan holds both kinds of uses per file: no file is read for a request.
+  const out = defsOf(index, { name: t.name }).concat((await index.usages()).of("trans", t.name));
   const seen = new Set();
   return out.filter((p) => { const k = p.file + ":" + p.line + ":" + p.character; return !seen.has(k) && seen.add(k); });
 }
@@ -312,5 +325,5 @@ function list(index) {
   return out;
 }
 
-module.exports = { extraFiles, indexFile, usageFile, usageDirs, usages, target, definitions, references, hover, list,
+module.exports = { extraFiles, indexFile, usageFile, usageDirs, usages, configUses, isKey, target, definitions, references, hover, list,
   flatten, fileInfo, jsDomains, thirdArg, domainsOf };
