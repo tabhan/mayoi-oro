@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<container xmlns="http://symfony.com/schema/dic/services">
+    <parameters>
+        <parameter key="acme.mailer.class">Acme\DemoBundle\Mailer\Mailer</parameter>
+    </parameters>
+    <services>
+        <service id="acme.mailer" class="Acme\DemoBundle\Mailer\Mailer" public="true">
+            <argument type="service" id="acme.transport"/>
+            <call method="setTransport">
+                <argument type="service" id="acme.transport"/>
+            </call>
+        </service>
+        <service id="Acme\DemoBundle\Mailer\Mailer" alias="acme.mailer"/>
+    </services>
+</container>

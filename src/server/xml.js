@@ -1,0 +1,125 @@
+// Tag scanning of Symfony service XML files, keeping positions.
+"use strict";
+const php = require("./php");
+const { lineStarts, positionAt } = require("./text");
+
+const ATTR = /([\w:.-]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
+
+function decode(s) {
+  return s.replace(/&#(x[0-9a-f]+|\d+);/gi, (m, e) => {
+    const n = e[0].toLowerCase() === "x" ? parseInt(e.slice(1), 16) : parseInt(e, 10);
+    return n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
+  }).replace(/&(lt|gt|amp|quot|apos);/gi, (m, e) => ({ lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" })[e.toLowerCase()]);
+}
+
+// Every element tag: {name, attrs: {k: {value, offset, length}}, offset, end, parent, close, selfClose}.
+function tags(text) {
+  const out = [], stack = [];
+  const re = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!(?!--)[^>]*>|<(\/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
+  let m;
+  while ((m = re.exec(text))) {
+    if (!m[2]) continue;
+    if (m[1]) {
+      const open = out[out.length - 1];
+      if (open && !open.close && open.name === m[2] && !open.selfClose) { open.text = decode(text.slice(open.end, m.index).trim()); open.textEnd = true; }
+      const i = stack.lastIndexOf(m[2]);
+      if (i >= 0) stack.length = i;
+      out.push({ name: m[2], close: true, offset: m.index, end: m.index + m[0].length, attrs: {} });
+      continue;
+    }
+    const attrs = {};
+    const base = m.index + 1 + m[2].length;
+    let a;
+    ATTR.lastIndex = 0;
+    while ((a = ATTR.exec(m[3]))) {
+      const raw = a[3] !== undefined ? a[3] : a[4];
+      attrs[a[1]] = { value: decode(raw), offset: base + a.index + a[0].length - raw.length - 1, length: raw.length };
+    }
+    out.push({ name: m[2], attrs, offset: m.index, end: m.index + m[0].length, parent: stack[stack.length - 1] || null,
+      depth: stack.length, selfClose: !!m[4] });
+    if (!m[4]) stack.push(m[2]);
+  }
+  return out;
+}
+
+function parse(text) {
+  const st = lineStarts(text);
+  const at = (o, len) => Object.assign(positionAt(st, o), { length: len });
+  const defs = [], refs = [];
+  const all = tags(text);
+  for (let i = 0; i < all.length; i++) {
+    const t = all[i];
+    if (t.close) continue;
+    const A = t.attrs;
+    if (t.name === "service" && t.parent === "services" && A.id) {
+      const d = Object.assign({ type: "service", id: A.id.value }, at(A.id.offset, A.id.length));
+      for (const k of ["class", "alias", "parent", "decorates"]) if (A[k]) d[k] = A[k].value;
+      if (!d.class && !d.alias && php.isClassName(d.id)) d.class = d.id;
+      if (d.class) d.class = php.normalize(d.class);
+      defs.push(d);
+    } else if (t.name === "prototype" && A.namespace && A.resource) {
+      defs.push(Object.assign({ type: "prototype", id: A.namespace.value, namespace: php.normalize(A.namespace.value),
+        resource: A.resource.value, exclude: excludesOf(all, i) }, at(A.namespace.offset, A.namespace.length)));
+    } else if (t.name === "parameter" && t.parent === "parameters" && t.depth === 2 && A.key) {
+      defs.push(Object.assign({ type: "parameter", id: A.key.value }, at(A.key.offset, A.key.length)));
+    }
+    if (t.name !== "parameter" || t.parent !== "parameters") {
+      for (const a of Object.values(A)) {
+        for (const pm of a.value.matchAll(/%([^%\s]+)%/g)) {
+          refs.push(Object.assign({ type: "parameter", id: pm[1] }, at(a.offset + pm.index + 1, pm[1].length)));
+        }
+      }
+    }
+    for (const k of ["alias", "parent", "decorates"]) {
+      if (t.name === "service" && A[k]) refs.push(Object.assign({ type: "service", id: A[k].value }, at(A[k].offset, A[k].length)));
+    }
+    if (A.type && A.type.value === "service" && A.id && t.name !== "service") {
+      refs.push(Object.assign({ type: "service", id: A.id.value.replace(/^@/, "") }, at(A.id.offset, A.id.length)));
+    }
+    if ((t.name === "factory" || t.name === "configurator") && A.service) {
+      refs.push(Object.assign({ type: "service", id: A.service.value }, at(A.service.offset, A.service.length)));
+    }
+  }
+  return { defs, refs };
+}
+
+// exclude="..." and <exclude> children of the prototype tag at index i.
+function excludesOf(all, i) {
+  const t = all[i], out = [];
+  if (t.attrs.exclude) out.push(t.attrs.exclude.value);
+  if (t.selfClose) return out;
+  for (let j = i + 1; j < all.length && !(all[j].close && all[j].name === t.name); j++) {
+    if (all[j].name === "exclude" && !all[j].close && all[j].textEnd) out.push(all[j].text);
+  }
+  return out;
+}
+
+// The tag and attribute under offset: {tag, attr, value, tags, index} or null.
+function attributeAt(text, offset) {
+  const all = tags(text);
+  for (let i = 0; i < all.length; i++) {
+    const t = all[i];
+    if (offset < t.offset || offset > t.end) continue;
+    for (const [k, a] of Object.entries(t.attrs)) {
+      if (offset >= a.offset && offset <= a.offset + a.length) return { tag: t, attr: k, value: a.value, tags: all, index: i };
+    }
+    return { tag: t, attr: null, tags: all, index: i };
+  }
+  return null;
+}
+
+// The nearest enclosing open <service> of tag index i.
+function enclosingService(all, i) {
+  let depth = all[i].depth;
+  for (let j = i - 1; j >= 0; j--) {
+    const t = all[j];
+    if (t.close) continue;
+    if (t.depth < depth) {
+      if (t.name === "service") return t;
+      depth = t.depth;
+    }
+  }
+  return null;
+}
+
+module.exports = { parse, tags, attributeAt, enclosingService, decode };

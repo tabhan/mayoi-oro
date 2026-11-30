@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<routes xmlns="http://symfony.com/schema/routing">
+    <route id="acme_hello" path="/hello/{name}" controller="Acme\DemoBundle\Mailer\Mailer::setTransport" methods="GET"/>
+    <route id="acme_svc" path="/svc">
+        <default key="_controller">acme.mailer::setTransport</default>
+    </route>
+</routes>

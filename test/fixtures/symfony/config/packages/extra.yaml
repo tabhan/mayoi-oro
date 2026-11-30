@@ -1,0 +1,4 @@
+services:
+    app.extra:
+        class: Acme\DemoBundle\Mailer\Mailer
+        parent: acme.mailer

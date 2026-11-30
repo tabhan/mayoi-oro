@@ -1,0 +1,36 @@
+imports:
+    - { resource: packages/extra.yaml }
+
+parameters:
+    app.sender: 'noreply@example.com'
+
+services:
+    _defaults:
+        autowire: true
+
+    App\:
+        resource: '../src/'
+        exclude: '../src/{Entity,Kernel.php}'
+
+    app.newsletter:
+        class: App\Service\Newsletter
+        arguments: ['@acme.mailer', '%app.sender%']
+        calls:
+            - [setLogger, ['@?logger']]
+
+    App\Service\Newsletter $other: '@app.newsletter'
+
+    app.newsletter_alias: '@app.newsletter'
+
+    app.factory_made:
+        class: App\Service\Newsletter
+        factory: ['@app.newsletter', 'create']
+
+    _app.abstract:
+        abstract: true
+        class: App\Service\Newsletter
+
+    app.child:
+        parent: _app.abstract
+        calls:
+            - [useLogger, ['@logger']]

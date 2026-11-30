@@ -1,0 +1,3 @@
+oro_user_profile:
+    path: /user/profile
+    controller: Oro\Bundle\UserBundle\Controller\UserController::profileAction
