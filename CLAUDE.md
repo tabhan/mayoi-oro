@@ -26,7 +26,7 @@ Decided requirements (see README for user-facing detail):
 - Open File (incl. vendor) ⌘⌥P (decided 2026-11-30; Open PHP Class was dropped): a JS plugin (`plugin/main.ts`,
   helpers in `plugin/files.mjs`) lists Git's files + the vendor dir with a sh script via `process.run` on the folder's
   machine and shows `window.pick` with the whole relative path as label (Mayoi scores labels as paths, base name
-  first; a "name dir" label ranks wrong). Filtering is Mayoi's, so no debounce is possible. ⌘P/⌘N are Mayoi's (plugins only get free keys); README shows the
+  first; a "name dir" label ranks wrong). Filtering is Mayoi's, so no debounce is possible. The script prints the pick items as JSON (sorted, excludes applied there) so the plugin never loops over 100k files in moejs; `plugin/pick.mjs` `pickLarge` hands such a list to `window.pick` without the prelude's two `items.map` copies. Vendor files are relisted only when composer.lock / installed.json change; the list is prefetched in Composer projects. ⌘P/⌘N are Mayoi's (plugins only get free keys); README shows the
   keybindings.json override. `openFileExcludes` setting.
 - Not in scope: anything framework-specific or non-PHP (Twig, YAML, ...). This plugin knows no framework, and its
   docs never mention plugins built on top of it.

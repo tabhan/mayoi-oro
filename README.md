@@ -20,15 +20,17 @@ folders on. Intelephense runs where the files are.
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
 - Intelephense: `npm install -g intelephense`
 
-The plugin offers to install what is missing. When a folder opens, it looks for Intelephense on the folder's
-machine, where the server would look: in the folder of the `node` it finds, then on the `PATH`. If it is not there,
-a notification says so with an **Install** button, which runs `npm install -g intelephense` on that machine (the SSH
-host for a remote folder) and shows npm's error if it fails. Afterwards, restart the server from
-**Plugins → Show Language Servers** (the notification opens that list), or reopen the folder: a plugin cannot restart
-a language server itself.
+The plugin offers to install what is missing. When a folder with a `composer.json` opens, or when you open a PHP
+file in any other folder, it looks for Intelephense on the folder's machine, where the server would look: in the
+folder of the `node` it finds, then on the `PATH`. If it is not there, a notification says so with an **Install**
+button, which runs `npm install -g intelephense` on that machine (the SSH host for a remote folder) and shows npm's
+error if it fails. Afterwards, restart the server from **Plugins → Show Language Servers** (the notification opens
+that list), or reopen the folder: a plugin cannot restart a language server itself.
 
-- The notification comes once per folder for the same missing program. **Install Missing Language Servers** in the
-  command palette checks again at any time.
+- The notification is a toast that goes away after 20 seconds. If you did not answer it, it comes back the next time
+  you open the folder in a new Mayoi session, three times in all for the same missing program. **Install Missing
+  Language Servers** in the command palette checks again at any time.
+- A folder without `composer.json` in which you open no PHP file is never checked.
 - With the `path` setting naming another program or path, the plugin checks that one and only reports it missing;
   it never installs over your own choice.
 - Without npm on that machine, the notification shows the command to run instead.
@@ -61,10 +63,19 @@ Ignored folders stay out because Git ignores them, and `var/`, `public/media/` a
 Git repository, `var/`, `public/media/` and `public/bundles/` are left out. The `openFileExcludes` setting leaves out
 more, as globs relative to the folder: `["vendor/**/docs", "public/build"]`.
 
-The list is made on the folder's machine (the SSH host for a remote folder) the first time you use a command, and
-again in the background once it is a minute old. Search ranks as Quick Open does: the file name first, so
-`Order.php` puts a file of exactly that name on top, and a folder narrows it, as `Entity/Order`. With nothing typed,
-the files you opened recently come first.
+The list is made on the folder's machine (the SSH host for a remote folder). In a folder with a `composer.json` it
+is made a few seconds after the folder opens, so the first **Open File** has it; elsewhere, the first time you use
+the command. Once the list is a minute old, the next **Open File** lists Git's files again in the background. The
+vendor directory's files, most of the list, are listed again only when Composer installed or updated
+(`composer.lock` or `vendor/composer/installed.json` changed), or with **Refresh File List (incl. vendor)**.
+
+Search ranks as Quick Open does: the file name first, so `Order.php` puts a file of exactly that name on top, and a
+folder narrows it, as `Entity/Order`. With nothing typed, the files you opened recently come first, then the
+folder's files by path, then the vendor directory's.
+
+Each **Open File** writes its timings to the plugin log (**Plugins → Show Plugin Log**), as
+`Open File: 131997 files; list 0 ms, items 3 ms, hand-off 180 ms; 183 ms`: the time to get the list, to put the
+recent files first, and to hand the list to Mayoi's pick box.
 
 To use ⌘P (or ⌘N) for it instead of Mayoi's own Quick Open (or New File), bind it in `keybindings.json`
 (**File → Open Keyboard Shortcuts (JSON)**, or `keybindings.json` at the bottom of the settings sidebar):

@@ -6,11 +6,11 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { LAUNCHER } from "../plugin/launch.mjs";
-import { CHECK, missing, missingKey, npmError, report, wanted } from "../plugin/programs.mjs";
+import { CHECK, asked, forLanguage, missing, missingKey, npmError, report, shouldAsk, wanted } from "../plugin/programs.mjs";
 
-const PHP = { name: "intelephense", label: "Intelephense", setting: "path", packages: ["intelephense"], what: "PHP" };
+const PHP = { name: "intelephense", label: "Intelephense", setting: "path", packages: ["intelephense"], what: "PHP", languages: ["php"] };
 const JS = { name: "typescript-language-server", label: "typescript-language-server", setting: "javascriptPath",
-  packages: ["typescript-language-server", "typescript"], what: "JavaScript" };
+  packages: ["typescript-language-server", "typescript"], what: "JavaScript", languages: ["javascript"] };
 
 function check(names, env = process.env) {
   const r = spawnSync("sh", ["-c", LAUNCHER, "tabhan-php", CHECK, JSON.stringify(names)], { encoding: "utf8", env });
@@ -73,4 +73,26 @@ test("npmError: the lines that say what went wrong", () => {
     + "npm error A complete log of this run can be found in: /home/u/.npm/_logs/1-debug-0.log\n";
   assert.equal(npmError(err, ""), "npm error code EACCES npm error syscall mkdir npm error path /usr/lib/node_modules/x");
   assert.equal(npmError("", ""), "npm failed");
+});
+
+test("forLanguage: the programs that serve a file's language", () => {
+  assert.deepEqual(forLanguage([PHP, JS], "javascript"), [JS]);
+  assert.deepEqual(forLanguage([PHP, JS], "markdown"), []);
+  assert.deepEqual(forLanguage([PHP, JS], ""), [PHP, JS]);
+});
+
+test("an unanswered notification comes back, three times in all", () => {
+  const key = missingKey(wanted([PHP], {}));
+  let stored; // nothing kept yet
+  assert.ok(shouldAsk(stored, key));
+  for (let i = 0; i < 3; i++) {
+    assert.ok(shouldAsk(stored, key), "time " + (i + 1));
+    stored = asked(stored, key);
+  }
+  assert.ok(!shouldAsk(stored, key));
+  // Other missing programs are another question; what an older version kept (a string) asks again.
+  assert.ok(shouldAsk(stored, missingKey(wanted([PHP, JS], {}))));
+  assert.ok(shouldAsk("intelephense", "intelephense"));
+  assert.deepEqual(asked("intelephense", "a"), { a: 1 });
+  assert.ok(shouldAsk({}, key));
 });
