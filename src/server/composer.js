@@ -3,7 +3,9 @@
 const fs = require("fs");
 const path = require("path");
 const php = require("./php");
+const { readText } = require("./files");
 
+// Composer's maps are generated and may be large; a class file is read with the cap of every source file.
 function read(file) { try { return fs.readFileSync(file, "utf8"); } catch (e) { return null; } }
 
 function vendorDir(root) {
@@ -91,7 +93,7 @@ class Autoload {
     const f = this.file(cls);
     if (!f) return null;
     const short = php.normalize(cls).split("\\").pop();
-    const p = php.findDeclaration(read(f) || "", short) || { line: 0, character: 0, length: 0 };
+    const p = php.findDeclaration(readText(f) || "", short) || { line: 0, character: 0, length: 0 };
     return Object.assign({ file: f }, p);
   }
 
@@ -101,7 +103,7 @@ class Autoload {
     for (let i = 0; cls && i < 8 && depth < 4; i++) {
       const f = this.file(cls);
       if (!f) return null;
-      const text = read(f) || "";
+      const text = readText(f) || "";
       const p = php.findMethod(text, method);
       if (p) return Object.assign({ file: f }, p);
       for (const tr of php.traitsOf(text)) {

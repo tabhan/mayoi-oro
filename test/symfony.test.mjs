@@ -33,8 +33,9 @@ const def = async (c, rel, needle, off, n) => places(root, await c.request("text
 
 test("resolver writes the server into the storage folder and excludes it from Git", () => {
   const r = runServerResolver("tabhan-oro.yaml", root);
-  assert.equal(r.args[1], "yaml");
-  assert.ok(r.args[0].startsWith(join(root, ".mayoi/tabhan-oro/server-")));
+  assert.equal(r.args.at(-2), "yaml");
+  assert.ok(r.args.at(-3).startsWith(join(root, ".mayoi/tabhan-oro/server-")));
+  assert.deepEqual(r.args.slice(0, -3), ["--max-semi-space-size=4"], "node options come first");
   assert.equal(readdirSync(join(root, ".mayoi/tabhan-oro")).filter((f) => f.startsWith("server-")).length, 1);
   assert.ok(readFileSync(join(root, ".git/info/exclude"), "utf8").includes("/.mayoi/tabhan-oro/"));
 });
@@ -126,7 +127,7 @@ test("class declaration entries: explicit services and resource prototypes", () 
 test("resolver finds node through nvm when the editor's PATH lacks it", () => {
   const r = runServerResolver("tabhan-oro.xml", root, {}, { HOME: process.env.HOME, PATH: "/usr/bin:/bin" });
   assert.match(r.command, /node$/);
-  assert.deepEqual(r.args.slice(1), ["xml", root]);
+  assert.deepEqual(r.args.slice(-2), ["xml", root]);
 });
 
 test("resource excludes keep a class out of the prototype", () => {

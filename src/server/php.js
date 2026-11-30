@@ -1,6 +1,8 @@
 // Minimal PHP source reading: namespace, use imports, class names.
 "use strict";
 
+const MAX_USE = 2000; // a use statement is shorter
+
 const FQCN = /^\\?[A-Za-z_\x80-\uffff][\w\x80-\uffff]*(\\[A-Za-z_\x80-\uffff][\w\x80-\uffff]*)+$/;
 
 // A string that reads as a namespaced class name (Foo\Bar, \Foo\Bar).
@@ -12,12 +14,17 @@ function normalize(name) { return name.replace(/^\\/, "").replace(/\\\\/g, "\\")
 function imports(text) {
   const decl = text.search(/^[^\n*/#]*?\b(class|interface|trait|enum)\s+\w/m);
   if (decl > 0) text = text.slice(0, decl); // `use` inside a class body is a trait
-  const ns = (/^\s*namespace\s+([\w\\]+)\s*[;{]/m.exec(text) || [])[1] || "";
+  // Blanks, not \s, at the start of a line: \s would run over every empty line below it.
+  const ns = (/^[ \t]*namespace[ \t]+([\w\\]+)\s*[;{]/m.exec(text) || [])[1] || "";
   const uses = new Map();
-  const re = /^\s*use\s+(?!function\b|const\b)([^;]+);/gm;
+  const re = /^[ \t]*use[ \t]+(?!function\b|const\b)/gm;
   let m;
   while ((m = re.exec(text))) {
-    const body = m[1].trim();
+    // Up to the semicolon, which a statement has within a few lines.
+    const rest = text.slice(re.lastIndex, re.lastIndex + MAX_USE), end = rest.indexOf(";");
+    if (end < 0) continue;
+    const body = rest.slice(0, end).trim();
+    re.lastIndex += end;
     const group = /^([\w\\]+)\\\{([^}]*)\}$/.exec(body);
     const items = group ? group[2].split(",").map((s) => group[1] + "\\" + s.trim()) : body.split(",");
     for (const it of items) {
@@ -67,8 +74,13 @@ function traitsOf(text) {
   const body = text.slice(Math.max(0, text.search(/\b(class|trait|enum)\s+\w/)));
   const ctx = imports(text);
   const out = [];
-  for (const m of body.matchAll(/^\s*use\s+([\w\\\s,]+?)\s*[;{]/gm)) {
-    for (const n of m[1].split(",")) if (n.trim()) out.push(qualify(n.trim(), ctx));
+  const re = /^[ \t]*use[ \t]+/gm;
+  while (re.exec(body)) {
+    // Up to the ";" or "{" that ends the names, which is near.
+    const rest = body.slice(re.lastIndex, re.lastIndex + MAX_USE), end = rest.search(/[;{]/);
+    if (end < 0 || !/^[\w\\\s,]+$/.test(rest.slice(0, end))) continue;
+    for (const n of rest.slice(0, end).split(",")) if (n.trim()) out.push(qualify(n.trim(), ctx));
+    re.lastIndex += end;
   }
   return out;
 }

@@ -1,5 +1,6 @@
 # Finds node without relying on the editor's PATH (nvm, volta, fnm, asdf only
-# set it in interactive shells), then runs the resolver script given as $1 with the remaining arguments.
+# set it in interactive shells), then runs the script given as $1 with the remaining arguments (for a
+# language server: a short script that joins the resolver from them; see scripts/build.mjs).
 # Embedded into plugin.json by scripts/build.mjs; no dollar-brace sequences.
 n=$(command -v node 2>/dev/null)
 d=$NVM_DIR

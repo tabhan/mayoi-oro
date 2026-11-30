@@ -27,10 +27,12 @@ test("manifest declares the php, yaml and xml servers with resolve", () => {
     assert.ok(s.id.startsWith("tabhan-oro."));
     assert.equal(s.command, undefined, "command and resolve are exclusive");
     assert.equal(s.resolve.command, "sh");
-    assert.equal(s.resolve.args.at(-1), s.id.split(".").pop(), "mode argument");
+    assert.equal(s.resolve.args[4], s.id.split(".").pop(), "mode argument");
     for (const a of s.resolve.args) assert.ok(!a.includes("${"), "Mayoi would substitute ${...}");
-    // An SSH folder runs it as one remote command line: stay well under Linux's 128 KiB argument limit.
-    assert.ok(s.resolve.args.join(" ").length < 120000, "resolver too large");
+    // Linux allows one argument 128 KiB (MAX_ARG_STRLEN), whatever the size of the command line: the
+    // resolver is cut into parts that a short script joins, so that it may grow with the server.
+    for (const a of s.resolve.args) assert.ok(Buffer.byteLength(a) < 32 * 1024, "an argument of " + Buffer.byteLength(a) + " bytes");
+    assert.ok(Buffer.byteLength(s.resolve.args.join(" ")) < 900 * 1024, "the command line stays under macOS's 1 MiB for arguments and environment");
   }
 });
 

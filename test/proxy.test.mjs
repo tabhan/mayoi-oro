@@ -26,7 +26,7 @@ after(() => c?.kill());
 
 test("resolver wraps Intelephense, keeping its options and configuration", { skip: !installed }, () => {
   const r = runServerResolver("tabhan-oro.php", root);
-  assert.equal(r.args[1], "php");
+  assert.equal(r.args.at(-2), "php");
   assert.match(JSON.parse(r.env.TABHAN_SYMFONY_UPSTREAM).command, /intelephense$/);
   assert.ok(r.initializationOptions.storagePath.endsWith(".mayoi/tabhan-oro"));
   assert.ok(r.configuration.intelephense.files.exclude.length > 0);

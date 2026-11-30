@@ -6,6 +6,7 @@ const { toUri, toPath } = require("./text");
 const platform = require("./platform");
 const js = require("./js");
 const twig = require("./twig");
+const { readText } = require("./files");
 
 const loc = (file, p) => ({ uri: toUri(file), range: { start: { line: p.line, character: p.character },
   end: { line: p.line, character: p.character + (p.length || 0) } } });
@@ -35,8 +36,8 @@ function jsImport(index, t, file) {
   const m = jsModule(index, { name: t.module }, file);
   if (!m) return null;
   if (!/\.(m?js|cjs|jsx|tsx?)$/.test(m.file)) return t.member ? null : { file: m.file, line: 0, character: 0 };
-  let text;
-  try { text = fs.readFileSync(m.file, "utf8"); } catch (e) { return null; }
+  const text = readText(m.file);
+  if (text === null) return null; // missing, or a bundle too large to be a source file
   const e = js.exported(text, t.name, t.member);
   if (t.member && !e.found) return null;
   const snippet = e.found ? (text.split("\n")[e.line] || "").trim().slice(0, 200) : "";
