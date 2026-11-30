@@ -1,0 +1,10 @@
+services:
+    acme_api.form.order_subscriber:
+        class: Acme\ApiBundle\Form\EventListener\OrderSubscriber
+    acme_api.form.audit_subscriber:
+        class: Acme\ApiBundle\Form\EventListener\OrderSubscriber
+    # Same names as API config values: they must not be opened from there.
+    all:
+        class: Acme\ApiBundle\Form\Type\OrderType
+    money:
+        class: Acme\ApiBundle\Form\Type\OrderType

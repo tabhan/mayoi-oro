@@ -1,0 +1,98 @@
+api:
+    entity_aliases:
+        Acme\ApiBundle\Entity\Order:
+            alias: acmeorder
+            plural_alias: acmeorders
+        Acme\ApiBundle\Api\Model\OrderSummary:
+            alias: acmeordersummary
+            plural_alias: acmeordersummaries
+            override_class: Acme\ApiBundle\Entity\OrderItem
+
+    entities:
+        Acme\ApiBundle\Entity\Order:
+            documentation_resource: '@AcmeApiBundle/Resources/doc/api/order.md'
+            exclusion_policy: all
+            identifier_field_names: [ id, name ]
+            inner_join_associations: [ customer.region ]
+            form_type: Acme\ApiBundle\Form\Type\OrderType
+            form_event_subscriber: acme_api.form.order_subscriber
+            fields:
+                id: ~
+                name:
+                    property_path: label
+                created:
+                    property_path: createdAt
+                owner:
+                    target_type: to-one
+                regionCode:
+                    property_path: customer.region.code
+                    depends_on: [ customer.name, label ]
+                amount:
+                    data_type: money
+                    property_path: _
+                total:
+                    data_type: money
+                custom:
+                    data_type: Acme\ApiBundle\Api\Model\OrderSummary
+                short: { property_path: label, data_type: string }
+                customer:
+                    exclusion_policy: all
+                    fields:
+                        name: ~
+                        region:
+                            fields:
+                                code: ~
+                summary:
+                    target_class: Acme\ApiBundle\Api\Model\OrderSummary
+                    property_path: _
+                    fields:
+                        total: ~
+                items:
+                    property_path: lineItems
+            filters:
+                fields:
+                    region:
+                        property_path: customer.region
+                    label: ~
+            sorters:
+                fields:
+                    createdAt: ~
+            actions:
+                get_list:
+                    order_by:
+                        customer.name: ASC
+                update:
+                    form_event_subscriber:
+                        - acme_api.form.order_subscriber
+                        - '@acme_api.form.audit_subscriber'
+                    fields:
+                        label:
+                            form_options:
+                                mapped: false
+                        items: ~
+                delete: false
+                delete_list:
+                    exclude: true
+            subresources:
+                lineItems:
+                    actions:
+                        add_subresource:
+                            request_target_class: Acme\ApiBundle\Api\Model\OrderSummary
+                            fields:
+                                sku: ~
+                        update_relationship: false
+                summary:
+                    target_class: Acme\ApiBundle\Api\Model\OrderSummary
+                    actions:
+                        get_subresource:
+                            fields:
+                                total: ~
+                items:
+                    actions:
+                        get_subresource:
+                            fields:
+                                sku: ~
+
+        Acme\ApiBundle\Entity\Customer:
+            fields:
+                name: ~
