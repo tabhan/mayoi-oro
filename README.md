@@ -24,14 +24,28 @@ tabhan-php**: Mayoi runs one language server per language, and each of the three
 - Mayoi 0.23.0 or later. The PHP file icon needs a Mayoi release after 0.23.6; older versions ignore it.
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias),
   volta, fnm and asdf installs.
-- Intelephense: `npm install -g intelephense`
-- Optional, for JavaScript files: `npm install -g typescript-language-server typescript`
-  (see [JavaScript](#javascript) for what works without it)
+- **Required**, the two language servers the plugin builds on, in one command:
 
-Install Node.js and Intelephense on **every machine that holds the project files**: your own machine for local
-folders, and each SSH host you open folders on. The servers run where the files are. If Intelephense is missing,
-Mayoi shows `npm install -g intelephense` when you open a PHP file. The YAML, XML and Twig features need only
-Node.js, and so does opening JS module names.
+  ```sh
+  npm install -g intelephense typescript-language-server typescript
+  ```
+
+  Intelephense serves PHP files; typescript-language-server (with TypeScript) serves JavaScript files.
+
+Install Node.js and both servers on **every machine that holds the project files**: your own machine for local
+folders, and each SSH host you open folders on (run the command there, in an SSH shell). The servers run where the
+files are, not where the editor is.
+
+If one of them is missing, the plugin still starts, but that language is half served:
+
+| Missing | What still works | What does not |
+| --- | --- | --- |
+| Intelephense | Oro and Symfony names in PHP strings | Everything else in PHP files: classes, methods, types, hover, references, problems |
+| typescript-language-server | JS module names, translations, `routing.generate()` | Everything else in JS files: variables, functions, members, hover, references, problems |
+
+Mayoi shows the `npm install` hint for a missing Intelephense when you open a PHP file; for a missing
+typescript-language-server it does not (the plugin's log says so), so install both up front. After installing,
+restart the servers from **Plugins → Show Language Servers**, or reopen the folder.
 
 ### Install the plugin
 
@@ -809,8 +823,8 @@ define(['backbone', 'underscore', 'oroui/js/app/services/load-modules'], functio
 The route name in `routing.generate('...')` opens the route, and hover shows its path and controller, as in PHP and
 Twig. Other strings in JavaScript files are not followed.
 
-**Everything else comes from typescript-language-server**, when it is installed on the machine that holds the
-files: Go to Definition on variables, functions and members, hover, Find References (⇧F12 / Shift+F12), problems
+**Everything else comes from typescript-language-server**, which must be installed on the machine that holds the
+files (see [Prerequisites](#prerequisites)): Go to Definition on variables, functions and members, hover, Find References (⇧F12 / Shift+F12), problems
 and symbols. The plugin starts it and passes its answers through. Install it with:
 
 ```sh
