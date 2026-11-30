@@ -1,0 +1,18 @@
+api:
+    entities:
+        Acme\ApiBundle\Entity\Order:
+            documentation_resource:
+                - '@AcmeApiBundle/Resources/doc/api/order.md'
+            actions:
+                create: false
+            fields:
+                missing: ~
+                name:
+                    exclude: true
+            subresources:
+                items:
+                    actions:
+                        get_relationship: false
+        Oro\Bundle\UserBundle\Entity\User:
+            actions:
+                get: false

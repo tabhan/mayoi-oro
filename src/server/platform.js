@@ -50,3 +50,17 @@ module.exports = {
     || (await workflows.references(index, t)),
   hover: first([grids.hover, actions.hover, acls.hover, workflows.hover]),
 };
+
+// ---- Oro API config (api.js): api.yml, api_frontend.yml and the other api_*.yml files ----
+// In those files its targets come first: a key or value means what the API config says it is.
+{
+  const api = require("./api");
+  const base = Object.assign({}, module.exports);
+  Object.assign(module.exports, {
+    indexFile: (index, file, text) => base.indexFile(index, file, text).concat(api.indexFile(index, file, text)),
+    target: (lang, text, pos, file, index, t) => api.target(lang, text, pos, file, index, t) || base.target(lang, text, pos, file, index, t),
+    definitions: (index, t, file) => api.definitions(index, t, file) || base.definitions(index, t, file),
+    references: async (index, t) => (await api.references(index, t)) || base.references(index, t),
+    hover: (index, t) => api.hover(index, t) || base.hover(index, t),
+  });
+}
