@@ -677,35 +677,36 @@ class Index {
     const gen = this.namesGen;
     this._usageDirty.clear();
     const found = [];
-    for (const d of this.viewDirs || []) await configFilesAll(d, found);
-    await configFilesAll(path.join(this.root, "src"), found);
-    for (const d of (platform.usageDirs && platform.usageDirs(this)) || []) await configFilesAll(d, found);
+    const pause = pacer();
+    for (const d of this.viewDirs || []) await configFilesAll(d, found, pause);
+    await configFilesAll(path.join(this.root, "src"), found, pause);
+    for (const d of (platform.usageDirs && platform.usageDirs(this)) || []) await configFilesAll(d, found, pause);
     // Controllers outside src/ (a bundle's, found through the routing) render templates too;
     // a platform may read other indexed files (usageIndexed).
     for (const f of this.files.keys()) found.push(f);
     for (const f of this.open.keys()) found.push(f);
     const wanted = [...new Set(found)].filter((f) => this._usageWanted(f));
-    const got = new Array(wanted.length);
-    const pause = pacer();
+    // Read in slices of a few ms with a pause after each: thousands of small files take
+    // a third of the time this way than as as many awaited reads.
+    const files = new Map();
     let read = 0;
-    await each(wanted.map((f, i) => [f, i]), 8, async ([f, i]) => {
+    for (const f of wanted) {
       const open = this.open.get(f), old = prev && prev.files.get(f);
-      if (open !== undefined) got[i] = { mtime: -1, size: -1, list: this._usageOf(open, f) };
+      if (open !== undefined) files.set(f, { mtime: -1, size: -1, list: this._usageOf(open, f) });
       else {
-        const st = await fs.promises.stat(f).catch(() => null);
-        if (!st || st.size > MAX_SIZE) return;
-        if (old && old.mtime === st.mtimeMs && old.size === st.size) got[i] = old;
-        else {
-          const text = await fs.promises.readFile(f, "utf8").catch(() => null);
-          if (text === null) return;
-          read++;
-          got[i] = { mtime: st.mtimeMs, size: st.size, list: this._usageOf(text, f) };
+        let st = null;
+        try { st = fs.statSync(f); } catch (e) { /* gone */ }
+        if (st && st.size <= MAX_SIZE) {
+          if (old && old.mtime === st.mtimeMs && old.size === st.size) files.set(f, old);
+          else {
+            let text = null;
+            try { text = fs.readFileSync(f, "utf8"); } catch (e) { /* gone */ }
+            if (text !== null) { read++; files.set(f, { mtime: st.mtimeMs, size: st.size, list: this._usageOf(text, f) }); }
+          }
         }
       }
       await pause();
-    });
-    const files = new Map();
-    wanted.forEach((f, i) => { if (got[i]) files.set(f, got[i]); });
+    }
     const u = usageSet(gen, files);
     if (read > 100 || Date.now() - t > 500) this.log("usage scan: " + files.size + " files (" + read + " read), " + u.list.length + " usages in " + (Date.now() - t) + " ms");
     return u;
@@ -818,16 +819,22 @@ function globRe(g) {
   return new RegExp("^" + src + "(/.*)?$");
 }
 
-// Every .twig, .php and YAML file under dir, and what the platform's usage scan reads.
-async function configFilesAll(dir, out, depth) {
-  depth = depth === undefined ? 12 : depth;
-  if (depth < 0) return;
-  let ents;
-  try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
-  for (const e of ents) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory() && !/^(\.|node_modules$)/.test(e.name)) await configFilesAll(p, out, depth - 1);
-    else if (/\.(twig|php|ya?ml)$/.test(e.name) || platform.usageFile(p)) out.push(p);
+// Every .twig, .php and YAML file under dir, and what the platform's usage scan reads. The
+// folders are listed in slices of a few ms, with a pause after each (pause: a pacer).
+async function configFilesAll(dir, out, pause) {
+  const todo = [[dir, 12]];
+  while (todo.length) {
+    const [d, depth] = todo.pop();
+    let ents;
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { continue; }
+    const subs = [];
+    for (const e of ents) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { if (depth > 0 && !/^(\.|node_modules$)/.test(e.name)) subs.push([p, depth - 1]); }
+      else if (/\.(twig|php|ya?ml)$/.test(e.name) || platform.usageFile(p)) out.push(p);
+    }
+    for (let i = subs.length - 1; i >= 0; i--) todo.push(subs[i]); // the folders in their order
+    if (pause) await pause();
   }
 }
 

@@ -230,7 +230,7 @@ function startIndex(rootUri, rootPath) {
   return index.build().then(() => {
     const saving = saveCache();
     writeRoutes();
-    if (mode !== "index") index.usagesSoon(2500); // read the usages before the first request for them
+    if (mode !== "index") index.usagesSoon(1000); // read the usages before the first request for them
     return Promise.all([writeClasses(t), saving]);
   }, (e) => log("index failed: " + (e && e.stack || e)));
 }
