@@ -733,7 +733,7 @@ datagrids:
 ### Go to Oro Definition
 
 A picker over the Oro definitions of the project and its vendor bundles: datagrids, operations, action groups, ACL
-resources, workflows and menus. Each row shows the name, the type, and the file and line. Choosing a row opens the
+resources, workflows, menus and JS modules. Each row shows the name, the type, and the file and line. Choosing a row opens the
 definition.
 
 Press **⌥⌘G** (Option-Command-G) on Mac or **Ctrl+Alt+G** on Windows / Linux, or run **Go to Oro Definition** from
@@ -741,6 +741,10 @@ the command palette.
 
 Type part of a name to narrow the list: `shopping` shows the shopping list grids, operations and ACL resources
 together.
+
+JS modules are listed by every name they can be imported with: the bundle path of each
+`Resources/public/js/**.js` file (`orodatagrid/js/datagrid/cell/select-row-cell`) and each exact alias of a
+`jsmodules.yml` (`oro/datagrid/cell/select-row-cell`). Choosing one opens the `.js` file.
 
 The list comes from the index the language servers build. If the picker says there are no definitions yet, open a
 PHP, YAML or XML file of the project so that the index starts, then try again.
