@@ -67,7 +67,8 @@ function yamlTarget(text, pos) {
   if (twig.isTemplateName(s)) return { kind: "template", name: s };
   const before = line.slice(0, sc.start);
   if (/!service\s+$/.test(before)) return { kind: "service", id: s };
-  if (/^@[?!=]?[^@]/.test(s)) return { kind: "service", id: s.replace(/^@[?!=]?/, "") };
+  // @SomeBundle/path is a bundle resource (a file), not a service reference.
+  if (/^@[?!=]?[^@]/.test(s) && !/^@\w+Bundle\//.test(s)) return { kind: "service", id: s.replace(/^@[?!=]?/, "") };
   const ls = yaml.lines(text);
   const idx = ls.findIndex((l) => l.line === pos.line);
   const l = ls[idx];
