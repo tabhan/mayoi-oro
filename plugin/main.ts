@@ -163,7 +163,6 @@ function node(root: string, script: string, args: string[], timeout: number) {
 }
 
 const ASKED = "missingProgramsPrompts";
-type Asked = { [key: string]: number };
 let checking = false;
 const looked = new Set<string>(); // folder + language looked at since the plugin started
 
@@ -172,7 +171,7 @@ const looked = new Set<string>(); // folder + language looked at since the plugi
 // looks once per folder while the plugin runs, one check after the other, and a notification
 // that went unanswered comes back the next times the folder opens (shouldAsk).
 let checks: Promise<void> = Promise.resolve();
-export function checkPrograms(ask = false, language = ""): Promise<void> {
+export function checkPrograms(ask = false, language = "") {
   if (ask) return check(true, "");
   if (language && !forLanguage(programs, language).length) return Promise.resolve();
   checks = checks.then(() => check(false, language)).catch((e) => console.error(String(e)));
@@ -201,7 +200,7 @@ async function check(ask: boolean, language: string) {
     const env = JSON.parse(r.stdout);
     const miss = missing(list, env.found);
     const key = missingKey(miss);
-    const before = storage.get<Asked>(ASKED, { folder: true });
+    const before = storage.get<Record<string, number>>(ASKED, { folder: true });
     if (!miss.length) {
       if (before && Object.keys(before).length) storage.set(ASKED, {}, { folder: true });
       if (ask) await window.notify("The language servers are installed.");
