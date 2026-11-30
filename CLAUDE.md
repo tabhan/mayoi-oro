@@ -21,6 +21,8 @@ Symfony features, so users install this plugin alone, never together with tabhan
   config files ourselves; never run `bin/console` (decided: not even as a supplement).
 - Bundles are found statically (`*Bundle.php` in src/ and vendor/, plus `config/bundles.php`); config files are
   those under bundle config dirs and the project's `config/`.
+- Open File (incl. vendor) ⌘⌥P / Open PHP Class ⌘⌥T come from tabhan-php (`plugin/`); here only
+  `plugin/id.mjs` (PREFIX) and the ids in plugin.json differ.
 - Later: Twig, routes, console commands. No yaml schema validation for now.
 - Generic Symfony only: nothing specific to any product or platform built on Symfony, in code or docs.
 

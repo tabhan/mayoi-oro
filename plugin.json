@@ -3,7 +3,40 @@
   "displayName": "Symfony (PHP, services)",
   "version": "0.1.0",
   "description": "PHP support with Intelephense plus Symfony service navigation between YAML, XML and PHP config files and PHP classes",
+  "main": "plugin/main.ts",
+  "activation": [
+    "onStartup"
+  ],
   "contributes": {
+    "commands": [
+      {
+        "id": "tabhan-symfony.openFile",
+        "title": "Open File (incl. vendor)",
+        "title:zh-Hans": "打开文件（含 vendor）"
+      },
+      {
+        "id": "tabhan-symfony.openClass",
+        "title": "Open PHP Class",
+        "title:zh-Hans": "打开 PHP 类"
+      },
+      {
+        "id": "tabhan-symfony.refreshFiles",
+        "title": "Refresh File List (incl. vendor)",
+        "title:zh-Hans": "刷新文件列表（含 vendor）"
+      }
+    ],
+    "keybindings": [
+      {
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "command": "tabhan-symfony.openFile"
+      },
+      {
+        "key": "ctrl+alt+t",
+        "mac": "cmd+alt+t",
+        "command": "tabhan-symfony.openClass"
+      }
+    ],
     "settings": {
       "path": {
         "type": "string",
@@ -56,6 +89,11 @@
         "type": "number",
         "default": 0,
         "description": "Node heap limit for the server, in MB; 0 keeps Node's default"
+      },
+      "openFileExcludes": {
+        "type": "array",
+        "default": [],
+        "description": "Glob patterns (relative to the folder) left out of Open File and Open PHP Class, such as public/media or vendor/**/docs"
       }
     },
     "iconThemes": [

@@ -48,3 +48,11 @@ test("icon theme files exist and only define PHP icons", () => {
   }
   assert.equal(theme.fileExtensions.php, "php");
 });
+
+test("commands and shortcuts use the plugin's prefix; main exists", () => {
+  for (const c of manifest.contributes.commands) assert.ok(c.id.startsWith(manifest.name + "."), c.id);
+  const ids = new Set(manifest.contributes.commands.map((c) => c.id));
+  for (const k of manifest.contributes.keybindings) assert.ok(ids.has(k.command), k.command);
+  assert.deepEqual(manifest.contributes.keybindings.map((k) => k.mac), ["cmd+alt+p", "cmd+alt+t"]);
+  assert.match(readFileSync(join(repo, "plugin/id.mjs"), "utf8"), new RegExp(`PREFIX = "${manifest.name}"`));
+});

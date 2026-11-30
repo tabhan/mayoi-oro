@@ -100,6 +100,36 @@ released versions. Other choices:
 - `mayoi plugin install tabhan/mayoi-symfony@v1.0.0` stays on that release; `update` does not move it.
 - `mayoi plugin install tabhan/mayoi-symfony@develop` follows the development branch, which may be unstable.
 
+## Open files in vendor
+
+Mayoi's Quick Open (⌘P) lists only the files Git tracks, so it never shows the Composer vendor directory. The plugin
+adds two commands that do:
+
+| Command | Shortcut | What it does |
+| --- | --- | --- |
+| **Open File (incl. vendor)** | ⌘⌥P (Ctrl+Alt+P) | Fuzzy-find any file: what Git lists (tracked and untracked, not ignored) plus every file of the vendor directory. Files you opened recently come first |
+| **Open PHP Class** | ⌘⌥T (Ctrl+Alt+T) | Fuzzy-find a class by its name (the `.php` files named like a class, without vendor test folders) and open it at the declaration |
+| **Refresh File List (incl. vendor)** | none | Lists the files again now |
+
+Other ignored folders, such as `var/` or `public/media/`, stay out because Git ignores them. In a folder that is not a
+Git repository, `var/`, `public/media/` and `public/bundles/` are left out. The `openFileExcludes` setting leaves out
+more, as globs relative to the folder: `["vendor/**/docs", "public/build"]`.
+
+The list is made on the folder's machine (the SSH host for a remote folder) the first time you use a command, and
+again in the background once it is a minute old. Search matches the file name and its folder.
+
+To use ⌘P (or ⌘N) for it instead of Mayoi's own Quick Open (or New File), bind it in `keybindings.json`
+(**File → Open Keyboard Shortcuts (JSON)**, or `keybindings.json` at the bottom of the settings sidebar):
+
+```json
+[
+  { "key": "cmd+p", "command": "tabhan-symfony.openFile" }
+]
+```
+
+Mayoi's Quick Open then has no shortcut; it stays in the **Go** menu and the command palette (⇧⌘P) as **Quick Open…**. Its `:line` and
+`@symbol` forms are not in the plugin's box.
+
 ## Settings
 
 Set these under `plugins.tabhan-symfony` in settings.json, or on the Plugins page of the settings window.
@@ -116,6 +146,7 @@ Set these under `plugins.tabhan-symfony` in settings.json, or on the Plugins pag
 | `storagePath` | `.mayoi/tabhan-symfony` | Where the index cache and the servers' script go, relative to the project or absolute |
 | `autoExcludeCache` | `true` | Add the cache folder to `.git/info/exclude`, so Git ignores it |
 | `maxMemory` | `0` | Node heap limit for Intelephense, in MB. `0` keeps Node's default |
+| `openFileExcludes` | `[]` | Globs left out of **Open File** and **Open PHP Class**, such as `public/media` |
 
 The Composer vendor directory is always indexed, even when Git ignores it. It is read from
 `COMPOSER_VENDOR_DIR`, then from `config.vendor-dir` in `composer.json` (or in the file `COMPOSER` points to),
