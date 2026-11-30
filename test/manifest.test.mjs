@@ -16,9 +16,9 @@ test("manifest declares the PHP server with resolve and install hint", () => {
   const [s] = manifest.contributes.languageServers;
   assert.deepEqual(s.languages, ["php"]);
   assert.equal(s.command, undefined, "command and resolve are exclusive");
-  assert.equal(s.resolve.command, "node");
+  assert.equal(s.resolve.command, "sh");
   assert.equal(s.install, "npm install -g intelephense");
-  assert.ok(!s.resolve.args[1].includes("${"), "Mayoi would substitute ${...}");
+  for (const a of s.resolve.args) assert.ok(!a.includes("${"), "Mayoi would substitute ${...}");
 });
 
 test("settings have valid types and defaults", () => {

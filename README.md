@@ -18,7 +18,7 @@ This is the first of three plugins. It does not need the other two:
 Install these on **every machine where you open PHP folders**: your own machine, and each SSH host you open
 folders on. Intelephense runs where the files are.
 
-- Node.js 18 or later, with `node` on the `PATH`
+- Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
 - Intelephense: `npm install -g intelephense`
 
 If Intelephense is missing, Mayoi shows `npm install -g intelephense` when you open a PHP file.

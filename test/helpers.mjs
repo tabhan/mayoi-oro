@@ -20,9 +20,12 @@ export function fixtureRepo({ git = true } = {}) {
 
 // Runs the resolver exactly as Mayoi does: node -e <script from plugin.json>.
 export function runResolver(root, settings = {}, env = process.env) {
-  const manifest = JSON.parse(readFileSync(join(repo, "plugin.json"), "utf8"));
-  const r = manifest.contributes.languageServers[0].resolve;
+  const r = manifestResolve();
   const out = spawnSync(r.command, r.args, { input: JSON.stringify({ root, settings }), encoding: "utf8", env });
   if (out.status !== 0) throw new Error("resolver failed: " + out.stderr);
   return JSON.parse(out.stdout);
+}
+
+export function manifestResolve() {
+  return JSON.parse(readFileSync(join(repo, "plugin.json"), "utf8")).contributes.languageServers[0].resolve;
 }

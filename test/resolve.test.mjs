@@ -2,14 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureRepo, runResolver } from "./helpers.mjs";
+import { spawnSync } from "node:child_process";
+import { fixtureRepo, runResolver, manifestResolve } from "./helpers.mjs";
 
 const excludes = (r) => r.configuration.intelephense.files.exclude;
 
 test("defaults: storage, maxSize, command", () => {
   const root = fixtureRepo();
   const r = runResolver(root);
-  assert.equal(r.command, "intelephense");
+  assert.match(r.command, /\/intelephense$/);
   assert.deepEqual(r.args, ["--stdio"]);
   assert.equal(r.initializationOptions.storagePath, join(root, ".mayoi/tabhan-php"));
   assert.equal(r.initializationOptions.licenceKey, undefined);
@@ -82,4 +83,18 @@ test("cache exclude is relative to the repository top when the folder is a subdi
   const root = join(top, "src");
   runResolver(root);
   assert.ok(readFileSync(join(top, ".git/info/exclude"), "utf8").split("\n").includes("/src/.mayoi/tabhan-php/"));
+});
+
+test("nvm: works when node is not on the editor's PATH", () => {
+  const root = fixtureRepo();
+  const r = runResolver(root, {}, { HOME: process.env.HOME, PATH: "/usr/bin:/bin" });
+  assert.match(r.command, /\/intelephense$/, "absolute intelephense found next to node");
+  assert.ok(r.env.PATH.split(":").some((d) => d.includes("node")), r.env.PATH);
+});
+
+test("no node anywhere: clear error", () => {
+  const out = spawnSync("sh", ["-c", manifestResolve().args[1], "tabhan-php", ""],
+    { env: { HOME: "/nonexistent", PATH: "/usr/bin:/bin" }, encoding: "utf8" });
+  assert.equal(out.status, 127);
+  assert.match(out.stderr, /node not found/);
 });

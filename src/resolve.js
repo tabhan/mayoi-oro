@@ -1,5 +1,5 @@
 // Mayoi language-server resolver for Intelephense.
-// Embedded into plugin.json by scripts/build.mjs and run as `node -e <this>` on
+// Embedded into plugin.json by scripts/build.mjs; src/launch.sh finds node and runs it as `node -e <this>` on
 // the workspace's machine (local or SSH host). Reads {root, settings} on stdin
 // and prints one JSON launch description. Must not contain a dollar sign
 // followed by a brace: Mayoi would substitute it as a setting reference.
@@ -80,15 +80,30 @@ function addCacheExclude(root, storage) {
   } catch (e) { /* read-only repository: leave it */ }
 }
 
+function findProgram(name, dirs) {
+  if (name.includes("/") || name.includes("\\")) return name;
+  for (const dir of dirs) {
+    const p = path.join(dir, name);
+    try { fs.accessSync(p, fs.constants.X_OK); return p; } catch (e) { /* next */ }
+  }
+  return null;
+}
+
 function resolve(input, env) {
   const root = input.root;
   const s = input.settings || {};
   const opt = (k, d) => (s[k] === undefined || s[k] === null || s[k] === "" ? d : s[k]);
 
-  const program = opt("path", "intelephense");
+  // The editor's PATH may lack node's folder (nvm): look there too, return an
+  // absolute program, and put node's folder on the server's PATH for its
+  // `#!/usr/bin/env node` line.
+  const nodeDir = path.dirname(process.execPath);
+  const searchPath = [nodeDir].concat((env.PATH || "").split(path.delimiter)).filter(Boolean);
+  const name = opt("path", "intelephense");
+  const program = findProgram(name, searchPath) || name;
   const args = opt("args", ["--stdio"]);
   const maxMemory = Number(opt("maxMemory", 0));
-  const launchEnv = {};
+  const launchEnv = { PATH: searchPath.join(path.delimiter) };
   if (maxMemory > 0) {
     launchEnv.NODE_OPTIONS = ((env.NODE_OPTIONS || "") + " --max-old-space-size=" + Math.floor(maxMemory)).trim();
   }
@@ -117,7 +132,7 @@ function resolve(input, env) {
   if (phpVersion) intelephense.environment = { phpVersion };
 
   const result = { command: program, args, initializationOptions, configuration: { intelephense } };
-  if (launchEnv.NODE_OPTIONS) result.env = launchEnv;
+  result.env = launchEnv;
   return result;
 }
 

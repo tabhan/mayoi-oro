@@ -75,7 +75,7 @@ before(async () => {
   root = fixtureRepo();
   const launch = runResolver(root);
   configuration = launch.configuration;
-  server = spawn(launch.command, launch.args, { stdio: ["pipe", "pipe", "inherit"] });
+  server = spawn(launch.command, launch.args, { env: { ...process.env, ...launch.env }, stdio: ["pipe", "pipe", "inherit"] });
   server.stdout.on("data", onData);
   await request("initialize", {
     processId: process.pid, rootUri: pathToFileURL(root).href,
