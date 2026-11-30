@@ -1,0 +1,7 @@
+workflows:
+    order_flow:
+        attributes:
+            order:
+                type: entity
+                options:
+                    class: Oro\Bundle\UserBundle\Entity\User

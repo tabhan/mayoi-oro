@@ -1,0 +1,20 @@
+imports:
+    - { resource: 'shared.yml', workflow: shared_parts, as: quote_flow, replace: [] }
+
+workflows:
+    quote_flow:
+        entity: Oro\Bundle\UserBundle\Entity\User
+        start_step: open
+        steps:
+            open:
+                allowed_transitions: [close, share]
+            closed: ~
+        transitions:
+            close:
+                step_to: closed
+                transition_definition: quote_definition
+            share:
+                step_to: shared_step
+                transition_definition: quote_definition
+        transition_definitions:
+            quote_definition: {}

@@ -1,0 +1,7 @@
+workflows:
+    order_flow:
+        entity: Oro\Bundle\UserBundle\Entity\User
+        entity_attribute: order
+        start_step: open
+        transition_definitions:
+            finish_definition: {}

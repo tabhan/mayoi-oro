@@ -1,0 +1,15 @@
+imports:
+    - { workflow: order_flow, as: express_flow, replace: [transitions.reopen] }
+
+workflows:
+    express_flow:
+        start_step: rush
+        steps:
+            rush:
+                allowed_transitions: [close, fast]
+        transitions:
+            fast:
+                step_to: closed
+                transition_definition: finish_definition
+            reopen:
+                step_to: rush

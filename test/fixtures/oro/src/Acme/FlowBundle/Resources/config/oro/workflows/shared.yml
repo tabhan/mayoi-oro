@@ -1,0 +1,4 @@
+workflows:
+    shared_parts:
+        steps:
+            shared_step: ~

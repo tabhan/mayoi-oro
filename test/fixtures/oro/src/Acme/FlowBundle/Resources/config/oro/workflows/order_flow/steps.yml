@@ -1,0 +1,9 @@
+workflows:
+    order_flow:
+        steps:
+            open:
+                allowed_transitions:
+                    - close
+                    - reopen
+            closed:
+                allowed_transitions: [reopen]

@@ -1,0 +1,19 @@
+workflows:
+    order_flow:
+        transitions:
+            close:
+                step_to: closed
+                transition_definition: finish_definition
+                transition_service: 'acme.shop.operation'
+                acl_resource: acme_acl_view
+                form_options:
+                    form_type: Acme\ShopBundle\Provider\GridProvider
+                init_routes:
+                    - acme_shop_list
+                init_datagrids:
+                    - acme-shop-grid
+                init_entities:
+                    - Oro\Bundle\UserBundle\Entity\User
+            reopen:
+                step_to: open
+                transition_definition: finish_definition

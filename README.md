@@ -124,6 +124,32 @@ including REST controllers no routing import reaches. An id defined in several p
   (YAML keys, Twig, PHP, controller attributes), found by the same lazy scan as grids and operations.
 - In `acls.yml`, `bindings` items (`{ class: X, method: y }` or a block item) open the class and the method.
 
+### Workflows
+
+Workflows are read from every bundle's `Resources/config/oro/workflows.yml` and the files it imports
+(`workflows/<name>.yml`, `workflows/<name>/steps.yml`, ...). A workflow is often split over several files; every part
+(a key under `workflows:`) is a definition of the workflow.
+
+- Inside a workflow, names are local to that workflow and are followed across all its files: `step_to` and
+  `start_step` go to the step, `allowed_transitions` items go to the transition, `transition_definition` goes to the
+  transition definition, `entity_attribute` goes to the attribute. Keys under `conditional_steps_to` go to steps.
+  Another workflow that has a step of the same name is never mixed up with it.
+- Imports follow Oro's semantics: `{ resource: f }` merges the file, `{ workflow: X, as: Y, replace: [...] }` and
+  `{ resource: f, workflow: X, as: Y, replace: [...] }` merge the parts of X into Y. So a name used in Y also finds
+  the steps and transitions of X (except the `section.name` paths in `replace`). A part of X itself still sees X only.
+- `workflow: X` and `as: Y` in an import go to the workflow; `resource:` opens the file (also `@Bundle:path`).
+- `init_routes` items go to routes and `init_datagrids` items to datagrids; `entity`, `init_entities`, `class` and
+  `form_type` values go to classes, `transition_service` to services and `acl_resource` to ACL resources.
+- A quoted string in Twig or PHP that equals a workflow name goes to the workflow, but only where no service, route,
+  parameter, datagrid, operation or ACL claims it.
+- Hover shows a workflow's definition files, or a step, transition, transition definition or attribute with its
+  workflow and place.
+- Go to Definition or Find References on a workflow key lists the parts, the imports that name it and the strings in
+  Twig and PHP (same lazy scan as grids and operations); on a step, transition, definition or attribute key it lists
+  its uses within the workflow.
+- Not followed: `$.data` and `$attribute` paths, `@action` and `@condition` keys, `workflows.php`, translations,
+  `form_options.attribute_fields`.
+
 ### Twig
 
 Mayoi highlights `.twig` files already. The plugin adds a language server for them, and Twig lookups in the other

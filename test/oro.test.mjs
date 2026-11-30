@@ -280,7 +280,7 @@ test("acls: definitions come from acls.yml and #[Acl] attributes, an id may have
 });
 
 test("acls: keys that take an ACL id are indexed; permission arrays are not ACLs", () => {
-  assert.deepEqual(where("acl.ref", "acme_acl_view"), [A_GRIDS + ":3", A_PH + ":5"].sort());
+  assert.deepEqual(where("acl.ref", "acme_acl_view"), [A_GRIDS + ":3", A_PH + ":5", W_TRANS + ":8"].sort());
   assert.deepEqual(where("acl.ref", "acme_acl_both"), [A_PH + ":5"]);
   assert.deepEqual(where("acl.ref", "acme_acl_manage"), [A_OPS + ":7", A_PH + ":8"].sort());
   assert.deepEqual(where("acl.ref", "acme_acl_attr"), [A_CTRL + ":30", A_CTRL + ":33", A_NAV + ":6"].sort());
@@ -403,5 +403,158 @@ test("acls: php attributes and calls (through Intelephense)", { skip: !installed
     assert.deepEqual(await def("return 'acme_acl_attr'", 12), []);
     const h = await c.request("textDocument/hover", c.at(A_CTRL, "isGranted('acme_acl_attr", 15));
     assert.match(h.contents.value, /\*\*ACL\*\* `acme_acl_attr`[\s\S]*type entity, permission VIEW/);
+  } finally { c.kill(); }
+});
+
+// ---- workflows ----
+const F = "src/Acme/FlowBundle";
+const FC = F + "/Resources/config/oro";
+const WF = FC + "/workflows.yml";
+const W_ORDER = FC + "/workflows/order_flow.yml";
+const W_STEPS = FC + "/workflows/order_flow/steps.yml";
+const W_TRANS = FC + "/workflows/order_flow/transitions.yml";
+const W_ATTRS = FC + "/workflows/order_flow/attributes.yml";
+const W_QUOTE = FC + "/workflows/quote_flow.yml";
+const W_SHARED = FC + "/workflows/shared.yml";
+const W_EXPRESS = FC + "/workflows/express_flow.yml";
+const F_TWIG = F + "/Resources/views/Flow/start.html.twig";
+const F_PHP = F + "/Provider/FlowProvider.php";
+const wf = (...a) => a.sort();
+
+test("workflows: every part of a workflow is a definition; imports are indexed", () => {
+  assert.deepEqual(where("workflow", "order_flow"), wf(W_ORDER + ":2", W_STEPS + ":2", W_TRANS + ":2", W_ATTRS + ":2"));
+  // quote_flow: its own part and the as: value of the file import.
+  assert.deepEqual(where("workflow", "quote_flow"), wf(W_QUOTE + ":2", W_QUOTE + ":5"));
+  assert.deepEqual(where("workflow", "express_flow"), wf(W_EXPRESS + ":2", W_EXPRESS + ":5"));
+  assert.deepEqual(where("workflow.ref", "order_flow"), [W_EXPRESS + ":2"]);
+  assert.deepEqual(where("workflow.ref", "shared_parts"), [W_QUOTE + ":2"]);
+  assert.deepEqual(where("wf.local", "closed"), wf(W_STEPS + ":8", W_QUOTE + ":11"));
+  assert.equal(index.platformDefs("wf.local", "closed")[0].section, "steps");
+  assert.deepEqual(where("wf.ref", "closed"), wf(W_TRANS + ":5", W_QUOTE + ":14", W_EXPRESS + ":12", W_STEPS + ":0").filter((x) => !x.endsWith(":0")));
+});
+
+test("workflows: workflow names in Twig and PHP strings are usages; other strings are not", async () => {
+  const list = (await index.usages()).list.filter((u) => u.type === "workflow");
+  const at = (f) => [...new Set(list.filter((u) => u.file.endsWith(f)).map((u) => u.id + ":" + (u.line + 1)))].sort();
+  assert.deepEqual(at("start.html.twig"), ["order_flow:2"]);
+  assert.deepEqual(at("FlowProvider.php"), ["order_flow:9"]);
+});
+
+test("workflows: a service, route, parameter or datagrid of the same name keeps the string", () => {
+  const platform = require("../src/server/platform.js");
+  const fake = (o = {}) => ({
+    _platform: new Map(), service: () => (o.svc ? [{}] : []), param: () => [], route: () => [],
+    platformDefs: (k, n) => ((k === "workflow" && n === "my_flow") || (k === "datagrid" && n === "my_flow" && o.grid) ? [{}] : []),
+  });
+  const base = { kind: "maybeService", id: "my_flow" };
+  const t = (lang, text, idx, b) => platform.target(lang, text, { line: 0, character: text.indexOf("my_flow") + 2 }, "/p/a." + lang, idx, b);
+  assert.deepEqual(t("php", "return 'my_flow';", fake(), base), { kind: "workflow", name: "my_flow" });
+  assert.deepEqual(t("twig", "{{ x('my_flow') }}", fake(), null), { kind: "workflow", name: "my_flow" });
+  assert.equal(t("php", "return 'my_flow';", fake({ svc: true }), base), null);
+  assert.equal(t("php", "return 'my_flow';", fake({ grid: true }), base).kind, "datagrid");
+  assert.equal(t("php", "return 'other';", fake(), { kind: "maybeService", id: "other" }), null);
+});
+
+test("workflows: yaml and twig servers", async () => {
+  const root = index.root;
+  const yaml = new Client(runServerResolver("tabhan-oro.yaml", root), root);
+  const twig = new Client(runServerResolver("tabhan-oro.twig", root), root);
+  try {
+    await Promise.all([yaml.initialize(), twig.initialize()]);
+    for (const f of [WF, W_ORDER, W_STEPS, W_TRANS, W_ATTRS, W_QUOTE, W_SHARED, W_EXPRESS]) yaml.open(f, "yaml");
+    twig.open(F_TWIG, "twig");
+    const def = async (c, rel, needle, off, n) => places(root, await c.request("textDocument/definition", c.at(rel, needle, off, n))).sort();
+    const hover = async (c, rel, needle, off, n) => (await c.request("textDocument/hover", c.at(rel, needle, off, n))).contents.value;
+
+    // Local names resolve within their own workflow only: both order_flow and quote_flow have open, closed and close.
+    assert.deepEqual(await def(yaml, W_STEPS, "- close", 6), [W_TRANS + ":4"]);
+    assert.deepEqual(await def(yaml, W_STEPS, "- reopen", 6), [W_TRANS + ":17"]);
+    assert.deepEqual(await def(yaml, W_STEPS, "[reopen]", 2), [W_TRANS + ":17"]);
+    assert.deepEqual(await def(yaml, W_TRANS, "step_to: closed", 10), [W_STEPS + ":8"]);
+    assert.deepEqual(await def(yaml, W_TRANS, "step_to: open", 10), [W_STEPS + ":4"]);
+    assert.deepEqual(await def(yaml, W_TRANS, "transition_definition: finish_definition", 25, 0), [W_ORDER + ":7"]);
+    assert.deepEqual(await def(yaml, W_ORDER, "start_step: open", 14), [W_STEPS + ":4"]);
+    assert.deepEqual(await def(yaml, W_ORDER, "entity_attribute: order", 20), [W_ATTRS + ":4"]);
+    assert.deepEqual(await def(yaml, W_QUOTE, "start_step: open", 14), [W_QUOTE + ":9"]);
+    assert.deepEqual(await def(yaml, W_QUOTE, "[close, share]", 2), [W_QUOTE + ":13"]);
+    assert.deepEqual(await def(yaml, W_QUOTE, "step_to: closed", 10), [W_QUOTE + ":11"]);
+    assert.deepEqual(await def(yaml, W_QUOTE, "transition_definition: quote_definition", 25, 0), [W_QUOTE + ":20"]);
+    // quote_flow imports the parts of shared_parts from a file: its steps are in scope.
+    assert.deepEqual(await def(yaml, W_QUOTE, "step_to: shared_step", 10), [W_SHARED + ":4"]);
+    // A name the workflow does not define does not resolve through another workflow.
+    assert.deepEqual(await def(yaml, W_ORDER, "start_step: open", 14), [W_STEPS + ":4"]);
+
+    // express_flow imports order_flow (replacing transitions.reopen): both scopes, nothing of quote_flow.
+    assert.deepEqual(await def(yaml, W_EXPRESS, "start_step: rush", 14), [W_EXPRESS + ":8"]);
+    assert.deepEqual(await def(yaml, W_EXPRESS, "[close, fast]", 2), [W_TRANS + ":4"]);
+    assert.deepEqual(await def(yaml, W_EXPRESS, "[close, fast]", 9), [W_EXPRESS + ":11"]);
+    assert.deepEqual(await def(yaml, W_EXPRESS, "step_to: closed", 10), [W_STEPS + ":8"]);
+    assert.deepEqual(await def(yaml, W_EXPRESS, "transition_definition: finish_definition", 25), [W_ORDER + ":7"]);
+    // The imported step open now reaches express_flow's own reopen, not the replaced one.
+    assert.deepEqual(await refsOf(yaml, W_EXPRESS, "reopen:", 2), wf(W_EXPRESS + ":14", W_STEPS + ":7", W_STEPS + ":9"));
+
+    // imports: workflow: X goes to X's parts; as: lists the uses of the new name; resource: opens the file.
+    assert.deepEqual(await def(yaml, W_EXPRESS, "workflow: order_flow", 14), wf(W_ORDER + ":2", W_STEPS + ":2", W_TRANS + ":2", W_ATTRS + ":2"));
+    assert.deepEqual(await def(yaml, W_QUOTE, "workflow: shared_parts", 14), [W_SHARED + ":2"]);
+    assert.deepEqual(await def(yaml, W_QUOTE, "resource: 'shared.yml'", 14), [W_SHARED + ":1"]);
+    assert.deepEqual(await def(yaml, WF, "workflows/order_flow.yml", 5), [W_ORDER + ":1"]);
+    assert.deepEqual(await def(yaml, WF, "@AcmeFlowBundle:workflows/quote_flow.yml", 8), [W_QUOTE + ":1"]);
+    assert.deepEqual(await def(yaml, W_EXPRESS, "as: express_flow", 6), wf(W_EXPRESS + ":2", W_EXPRESS + ":5"));
+
+    // F12 on a definition key lists the usages; references are the same.
+    const open = await def(yaml, W_STEPS, "open:", 2);
+    assert.deepEqual(open, wf(W_STEPS + ":4", W_ORDER + ":5", W_TRANS + ":18"));
+    assert.deepEqual(await refsOf(yaml, W_STEPS, "open:", 2), open);
+    assert.deepEqual(await refsOf(yaml, W_ORDER, "start_step: open", 14), open);
+    assert.deepEqual(await def(yaml, W_QUOTE, "open:", 2), wf(W_QUOTE + ":9", W_QUOTE + ":7"));
+    assert.deepEqual(await def(yaml, W_ORDER, "finish_definition: {}", 4), wf(W_ORDER + ":7", W_TRANS + ":6", W_TRANS + ":19"));
+    assert.deepEqual(await def(yaml, W_ATTRS, "order:", 2), wf(W_ATTRS + ":4", W_ORDER + ":4"));
+
+    // Workflow names: parts, imports of the name, strings in Twig and PHP.
+    const order = await def(yaml, W_ORDER, "order_flow:", 3);
+    assert.deepEqual(order, wf(W_ORDER + ":2", W_STEPS + ":2", W_TRANS + ":2", W_ATTRS + ":2", W_EXPRESS + ":2", F_TWIG + ":2", F_PHP + ":9"));
+    assert.deepEqual(await refsOf(yaml, W_EXPRESS, "workflow: order_flow", 14), order);
+    assert.deepEqual(await def(twig, F_TWIG, "'order_flow'", 5), wf(W_ORDER + ":2", W_STEPS + ":2", W_TRANS + ":2", W_ATTRS + ":2"));
+    assert.deepEqual(await refsOf(twig, F_TWIG, "'order_flow'", 5), order);
+    // A step name in a Twig string is not a workflow.
+    assert.deepEqual(await def(twig, F_TWIG, "'closed'", 5), []);
+
+    // Hover.
+    const hw = await hover(twig, F_TWIG, "'order_flow'", 5);
+    assert.match(hw, /\*\*workflow\*\* `order_flow`/);
+    for (const f of [W_ORDER, W_STEPS, W_TRANS, W_ATTRS]) assert.ok(hw.includes(f + ":2"), hw);
+    const hx = await hover(yaml, W_EXPRESS, "as: express_flow", 6);
+    assert.match(hx, /\(imports `order_flow`\)/);
+    const hs = await hover(yaml, W_TRANS, "step_to: closed", 10);
+    assert.match(hs, /\*\*step\*\* `closed` of workflow `order_flow`/);
+    assert.ok(hs.includes(W_STEPS + ":8") && !hs.includes(W_QUOTE), hs);
+    const ht = await hover(yaml, W_STEPS, "- reopen", 6);
+    assert.match(ht, /\*\*transition\*\* `reopen`/);
+    assert.ok(ht.includes(W_TRANS + ":17"), ht);
+
+    // Other meanings inside workflow files keep working.
+    assert.deepEqual(await def(yaml, W_TRANS, "- acme_shop_list", 4), [S + "/Controller/ShopController.php:10"]);
+    assert.deepEqual(await def(yaml, W_TRANS, "- acme-shop-grid", 4), [LAYOUT_GRIDS + ":2", SHOP_GRIDS + ":2"].sort());
+    assert.deepEqual(await def(yaml, W_TRANS, "- Oro\\Bundle", 10), [USER_CLASS]);
+    assert.deepEqual(await def(yaml, W_ORDER, "entity: Oro", 12), [USER_CLASS]);
+    assert.deepEqual(await def(yaml, W_ATTRS, "class: Oro", 12), [USER_CLASS]);
+    assert.deepEqual(await def(yaml, W_TRANS, "transition_service: 'acme", 25), [S + "/Resources/config/services.yml:2"]);
+    assert.deepEqual(await def(yaml, W_TRANS, "form_type: Acme", 14), [S + "/Provider/GridProvider.php:5"]);
+    assert.deepEqual(await def(yaml, W_TRANS, "acl_resource: acme_acl_view", 18), [A_ACLS + ":2"]);
+  } finally { yaml.kill(); twig.kill(); }
+});
+
+test("workflows: php strings (through Intelephense)", { skip: !installed }, async () => {
+  const root = index.root;
+  const c = new Client(runServerResolver("tabhan-oro.php", root), root);
+  try {
+    await c.initialize();
+    await c.waitNote((m) => m.method === "indexingEnded");
+    c.open(F_PHP, "php");
+    const def = async (needle, off) => places(root, await c.request("textDocument/definition", c.at(F_PHP, needle, off))).sort();
+    assert.deepEqual(await def("'order_flow'", 5), wf(W_ORDER + ":2", W_STEPS + ":2", W_TRANS + ":2", W_ATTRS + ":2"));
+    assert.deepEqual(await def("'closed'", 5), []);
+    const refs = await refsOf(c, F_PHP, "'order_flow'", 5);
+    for (const p of [F_TWIG + ":2", F_PHP + ":9", W_EXPRESS + ":2", W_ORDER + ":2"]) assert.ok(refs.includes(p), p + " in " + refs.join(" "));
   } finally { c.kill(); }
 });

@@ -1,0 +1,7 @@
+imports:
+    - { resource: 'workflows/order_flow.yml' }
+    - { resource: 'workflows/order_flow/steps.yml' }
+    - { resource: 'workflows/order_flow/transitions.yml' }
+    - { resource: 'workflows/order_flow/attributes.yml' }
+    - { resource: '@AcmeFlowBundle:workflows/quote_flow.yml' }
+    - { resource: 'workflows/express_flow.yml' }
