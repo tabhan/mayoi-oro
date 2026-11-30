@@ -21,12 +21,13 @@ function stringAt(text, pos) {
 }
 
 const STR = "(?:'[^'\\n]*'|\"[^\"\\n]*\")";
-const SKIP = "(?:\\s|//[^\\n]*|/\\*[\\s\\S]*?\\*/)*";
+// Whitespace and comments; each comment matches in one way only, so that a failed match stays cheap.
+const SKIP = "(?:\\s|//[^\\n]*(?=\\n|$)|/\\*(?:[^*]|\\*(?!/))*\\*/)*";
 const ITEMS = "(?:" + STR + SKIP + "," + SKIP + ")";
 // from 'x', import 'x', import('x'), require('x')
-const DIRECT = /(?:\bfrom|\bimport|\b(?:import|require)\s*\()\s*$/;
+const DIRECT = /(?<![.\w$])(?:from|import|(?:import|require)\s*\()\s*$/;
 // define(['a', 'x'], ...), define('name', ['x'], ...), require(['x'], ...)
-const LIST = new RegExp("\\b(?:define|require|requirejs)\\s*\\(" + SKIP + ITEMS + "?\\[" + SKIP + ITEMS + "*$");
+const LIST = new RegExp("(?<![.\\w$])(?:define|require|requirejs)\\s*\\(" + SKIP + ITEMS + "?\\[" + SKIP + ITEMS + "*$");
 
 // {kind: "jsModule", name} for a module name under the cursor, or null.
 function target(text, pos) {
@@ -35,16 +36,19 @@ function target(text, pos) {
   return DIRECT.test(s.before) || LIST.test(s.before) ? { kind: "jsModule", name: s.text } : null;
 }
 
-const EXT = ["", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".json", "/index.js", "/index.mjs", "/index.ts"];
+const FILE = ["", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".json"];
+const INDEX = ["/index.js", "/index.mjs", "/index.ts"];
 function isFile(p) { try { return fs.statSync(p).isFile(); } catch (e) { return false; } }
-function pick(base) { for (const e of EXT) if (isFile(base + e)) return base + e; return null; }
+function pick(base, exts) { for (const e of exts) if (isFile(base + e)) return base + e; return null; }
+// As Node does: the file, then the folder's package entry, then its index.
+function load(base) { return pick(base, FILE) || entry(base) || pick(base, INDEX); }
 
-// The entry of a package folder: its package.json's module or main.
+// The entry of a package folder: its package.json's main or module.
 function entry(dir) {
   try {
     const j = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-    for (const k of ["module", "main"]) {
-      const f = typeof j[k] === "string" ? pick(path.join(dir, j[k])) : null;
+    for (const k of ["main", "module"]) {
+      const f = typeof j[k] === "string" ? pick(path.join(dir, j[k]), FILE.concat(INDEX)) : null;
       if (f) return f;
     }
   } catch (e) { /* no package.json */ }
@@ -58,12 +62,10 @@ function resolve(root, name, from) {
   name = name.replace(/^(?:[\w-]+!)+/, "").replace(/[?#].*$/, "");
   if (!name || !from || name.startsWith("/")) return null;
   if (/^\.\.?(\/|$)/.test(name)) {
-    const b = path.resolve(path.dirname(from), name);
-    return entry(b) || pick(b);
+    return load(path.resolve(path.dirname(from), name));
   }
   for (let d = path.dirname(from); ; d = path.dirname(d)) {
-    const b = path.join(d, "node_modules", name);
-    const f = entry(b) || pick(b);
+    const f = load(path.join(d, "node_modules", name));
     if (f) return f;
     if (d === root || path.dirname(d) === d) return null;
   }

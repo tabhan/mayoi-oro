@@ -66,13 +66,17 @@ const proxied = mode === "php" || mode === "javascript" && !!process.env.TABHAN_
 async function target(params) {
   const text = docs.get(params.textDocument.uri);
   if (text === undefined || !index) return { t: null };
-  // Outside a string nothing is ours: do not hold the request while the index builds.
-  if (mode === "javascript" && !js.stringAt(text, params.position)) return { t: null };
-  await index.refresh();
   const file = toPath(params.textDocument.uri);
-  let t = targetOf(text, params.position);
-  try { t = platform.target(mode, text, params.position, file, index, t) || t; } catch (e) { log(String(e && e.stack || e)); }
-  return { t, file };
+  const find = () => {
+    let t = targetOf(text, params.position);
+    try { t = platform.target(mode, text, params.position, file, index, t) || t; } catch (e) { log(String(e && e.stack || e)); }
+    return t;
+  };
+  // JavaScript: the text alone says whether a string is ours. Everything else
+  // is the upstream server's and must not wait while the index builds.
+  if (mode === "javascript" && !find()) return { t: null };
+  await index.refresh();
+  return { t: find(), file };
 }
 
 function trackDocument(m) {
