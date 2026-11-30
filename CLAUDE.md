@@ -1,10 +1,28 @@
 # mayoi-oro
 
-Mayoi plugin `tabhan-oro` for OroCommerce / OroPlatform projects, used on top of `tabhan-php` (repo
-`tabhan/mayoi-php`, `/opt/projects/mayoi-php`) and `tabhan-symfony` (repo `tabhan/mayoi-symfony`,
-`/opt/projects/mayoi-symfony`).
+Mayoi plugin `tabhan-oro` for OroCommerce / OroPlatform projects. It is a **fork of `tabhan-symfony`** (repo
+`tabhan/mayoi-symfony`, `/opt/projects/mayoi-symfony`), which is itself a fork of `tabhan-php`
+(`/opt/projects/mayoi-php`). Users install tabhan-oro alone (Mayoi runs one language server per language, so the
+three plugins cannot be installed together).
 
-## Scope (to be refined at the start of this repo's session — discuss requirements with the user first)
+## Fork model (decided 2026-11-30)
+
+- Not started yet: the repo holds only this file. First step: add `tabhan/mayoi-symfony` as remote `upstream`,
+  `git merge --allow-unrelated-histories upstream/develop` (keep this CLAUDE.md), then change only:
+  `plugin.json` (name `tabhan-oro`, displayName, description, version `0.1.0-dev`, every contribution id
+  `tabhan-oro.*`, storagePath default `.mayoi/tabhan-oro`), `plugin/id.mjs` (PREFIX), `src/server/platform.js`,
+  tests and README. Run `node scripts/build.mjs`; `npm test` must pass.
+- `src/server/platform.js` is the extension point tabhan-symfony keeps for forks. First Oro feature:
+  `loaderFiles(index, imp)` returns, for an import with `imp.kind === "oro_auto"` (and `oro_expose`), every bundle's
+  `Resources/config/oro/routing.yml` (`index.bundles[].dir`), as Oro's `OroAutoLoader` does
+  (`vendor/oro/platform/src/Oro/Bundle/DistributionBundle/Routing/`). buckman's `config/routing.yml` has the
+  `oro_auto` import; with it, routes of Oro and buckman bundles (~1600) come back.
+- Merge tabhan-symfony changes with `git fetch upstream && git merge upstream/develop`; keep shared files close to
+  upstream. Features that are generic Symfony go to tabhan-symfony first, then merge here.
+
+## Scope
+
+## Scope (prioritize with the user after the routing step)
 
 Reference point: the OroCommerce plugin on the JetBrains Marketplace for PhpStorm. It is a Java/IntelliJ plugin and
 cannot be reused; use it only as a feature list. Candidate features:
@@ -13,27 +31,17 @@ cannot be reused; use it only as a feature list. Candidate features:
   navigation, acls, layouts, `entity_extend.yml`) to PHP classes, services and templates.
 - Names of classes, service ids, datagrids and operations inside those YAML files (not via LSP completion, which
   does not work in Mayoi 0.23.5; see below).
-- Commands for common Oro console tasks (`oro:migration:load`, `oro:entity-extend:update`,
+- (Deferred by the user 2026-11-30: console commands.) Commands for common Oro console tasks (`oro:migration:load`, `oro:entity-extend:update`,
   `oro:platform:update`, cache warmup, message queue consumer).
 - Bundle-aware navigation (`Resources/views`, `Resources/public`, layout themes, `jsmodules.yml`).
 
 Prioritize with the user before building; ship small features one at a time. Reuse what tabhan-php and
 tabhan-symfony already provide instead of duplicating it.
 
-## Depends on
-
-- `tabhan-php` and `tabhan-symfony`. Mayoi has no plugin dependency mechanism: document them in the README only (no
-  runtime self-check, no bundling).
-
 ## README
 
-- Prerequisites, then one install block in order (`mayoi plugin install` takes one source per call):
-  ```sh
-  mayoi plugin install tabhan/mayoi-php
-  mayoi plugin install tabhan/mayoi-symfony
-  mayoi plugin install tabhan/mayoi-oro
-  ```
-- States that it needs tabhan-php and tabhan-symfony.
+- Prerequisites, then `mayoi plugin install tabhan/mayoi-oro`. Says it includes tabhan-symfony's and tabhan-php's
+  features and must not be installed together with either (remove them first).
 
 ## Workflow
 
