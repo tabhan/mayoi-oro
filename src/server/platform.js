@@ -12,6 +12,10 @@ module.exports = {
   // imp is {resource, kind (the import's type), prefix, namePrefix, file}.
   loaderFiles(index, imp) { void index; void imp; return []; },
 
+  // Called in a running server about a second after the index (re)builds, with
+  // the storage folder: a place to write side files a plugin command reads.
+  afterIndex(index, dir) { void index; void dir; },
+
   // More files to index, as absolute paths (config files outside the config
   // folders). discovered is {bundles, files}.
   extraFiles(index, discovered) { void index; void discovered; return []; },
