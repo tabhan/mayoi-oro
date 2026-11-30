@@ -23,6 +23,10 @@ Decided requirements (see README for user-facing detail):
   signature help. Paid (do not rely on): rename, go to implementation/type definition, code actions.
 - Completion is out of scope (decided 2026-11-30): Mayoi 0.23.5 showed "No completion here" although
   Intelephense returns items to a plain LSP client; not investigated further. Do not claim or test it.
+- Open File (incl. vendor) ⌘⌥P and Open PHP Class ⌘⌥T (decided 2026-11-30): a JS plugin (`plugin/main.ts`,
+  helpers in `plugin/files.mjs`) lists Git's files + the vendor dir with a sh script via `process.run` on the folder's
+  machine and shows `window.pick`. ⌘P/⌘N are Mayoi's (plugins only get free keys); README shows the
+  keybindings.json override. `openFileExcludes` setting.
 - Not in scope: anything framework-specific or non-PHP (Twig, YAML, ...). This plugin knows no framework, and its
   docs never mention plugins built on top of it.
 - Tests: `npm test` (manifest, resolver, Intelephense smoke). Editor behaviour is checked manually by the user.

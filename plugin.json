@@ -3,7 +3,40 @@
   "displayName": "PHP (Intelephense)",
   "version": "1.0.0",
   "description": "Go to Definition, hover, completion, references, diagnostics, symbols and formatting in PHP files, with Intelephense",
+  "main": "plugin/main.ts",
+  "activation": [
+    "onStartup"
+  ],
   "contributes": {
+    "commands": [
+      {
+        "id": "tabhan-php.openFile",
+        "title": "Open File (incl. vendor)",
+        "title:zh-Hans": "打开文件（含 vendor）"
+      },
+      {
+        "id": "tabhan-php.openClass",
+        "title": "Open PHP Class",
+        "title:zh-Hans": "打开 PHP 类"
+      },
+      {
+        "id": "tabhan-php.refreshFiles",
+        "title": "Refresh File List (incl. vendor)",
+        "title:zh-Hans": "刷新文件列表（含 vendor）"
+      }
+    ],
+    "keybindings": [
+      {
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "command": "tabhan-php.openFile"
+      },
+      {
+        "key": "ctrl+alt+t",
+        "mac": "cmd+alt+t",
+        "command": "tabhan-php.openClass"
+      }
+    ],
     "settings": {
       "path": {
         "type": "string",
@@ -56,6 +89,11 @@
         "type": "number",
         "default": 0,
         "description": "Node heap limit for the server, in MB; 0 keeps Node's default"
+      },
+      "openFileExcludes": {
+        "type": "array",
+        "default": [],
+        "description": "Glob patterns (relative to the folder) left out of Open File and Open PHP Class, such as public/media or vendor/**/docs"
       }
     },
     "iconThemes": [
