@@ -126,3 +126,9 @@ test("mode html: a server for a platform's templates; it has no answers of its o
     assert.equal(await c.request("textDocument/hover", at), null);
   } finally { c.kill(); }
 });
+
+test("the plugin's index command passes the resolver in parts, never as one argument", () => {
+  const src = readFileSync(new URL("../plugin/symfony.ts", import.meta.url), "utf8");
+  assert.match(src, /\.\.\.resolverArgs\("index"\)/);
+  assert.doesNotMatch(src, /\bRESOLVER\b/);
+});
