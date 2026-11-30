@@ -7,6 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const yaml = require("./yaml");
+const js = require("./js");
 
 const posix = (f) => f.split(path.sep).join("/");
 const JSMODULES = /\/(Resources\/config(\/oro)?|layouts\/[^/]+\/config)\/jsmodules\.yml$/;
@@ -121,4 +122,16 @@ function fileOf(index, s, file) {
   return MODULE.test(s) ? moduleFile(index, s) : null;
 }
 
-module.exports = { extraFiles, indexFile, isJsmodulesFile, isAssetsFile, bundleFile, moduleFile, fileOf, alias };
+// A module name of a JavaScript file, as Oro's webpack config resolves it:
+// aliases, a bundle's public folder, node_modules. Relative names are Node's.
+function jsModule(index, name) {
+  return name.startsWith(".") ? null : moduleFile(index, name);
+}
+
+// In a JavaScript file: routing.generate('route_name') (FOSJsRouting) names a route.
+function jsTarget(text, pos) {
+  const s = js.stringAt(text, pos);
+  return s && /\brouting\.generate\(\s*$/.test(s.before) && /^[\w.-]+$/.test(s.text) ? { kind: "route", id: s.text } : null;
+}
+
+module.exports = { jsModule, jsTarget, extraFiles, indexFile, isJsmodulesFile, isAssetsFile, bundleFile, moduleFile, fileOf, alias };

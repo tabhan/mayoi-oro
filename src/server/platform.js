@@ -89,3 +89,13 @@ module.exports = {
     hover: (...a) => prev.hover(...a) || one("hover", a),
   });
 }
+
+// ---- JavaScript files: module names open as Oro's webpack config resolves them (jsModule); of the
+// other strings only routing.generate('route') is read, so that no config name is guessed in code.
+{
+  const target = module.exports.target;
+  Object.assign(module.exports, {
+    jsModule: (index, name) => assets.jsModule(index, name),
+    target: (lang, text, pos, ...rest) => (lang === "javascript" ? assets.jsTarget(text, pos) : target(lang, text, pos, ...rest)),
+  });
+}

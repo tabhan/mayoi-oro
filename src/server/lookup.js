@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { toUri } = require("./text");
 const platform = require("./platform");
+const js = require("./js");
 
 const loc = (file, p) => ({ uri: toUri(file), range: { start: { line: p.line, character: p.character },
   end: { line: p.line, character: p.character + (p.length || 0) } } });
@@ -15,6 +16,15 @@ function rel(index, f) {
 
 function methodClass(index, t) {
   return t.cls || (t.service ? index.classOf(t.service) : null);
+}
+
+// The file of a JS module name imported by file: {file, own}, or null. own: the
+// platform named it; otherwise Node's rules did (relative paths, node_modules).
+function jsModule(index, t, file) {
+  const mine = platform.jsModule ? platform.jsModule(index, t.name, file) : null;
+  if (mine) return { file: mine, own: true };
+  const f = js.resolve(index.root, t.name, file);
+  return f ? { file: f, own: false } : null;
 }
 
 // Locations for a target (empty when nothing is known).
@@ -76,6 +86,11 @@ function definitions(index, t, file) {
     case "declaration":
       for (const d of index.classEntries(t.name)) out.push(loc(d.file, d));
       break;
+    case "jsModule": {
+      const m = jsModule(index, t, file);
+      if (m) out.push(loc(m.file, { line: 0, character: 0 }));
+      break;
+    }
   }
   return out;
 }
@@ -131,11 +146,15 @@ function routeLine(index, d) {
     + (d.controller ? " → `" + d.controller + "`" : "") + " in " + where(index, d);
 }
 
-function hover(index, t) {
+function hover(index, t, file) {
   if (!t) return null;
   const mine = platform.hover(index, t);
   if (mine) return mine;
   const lines = [];
+  if (t.kind === "jsModule") {
+    const m = jsModule(index, t, file);
+    return m ? "**module** `" + t.name + "` — `" + rel(index, m.file) + "`" : null;
+  }
   if (t.kind === "template") {
     const files = index.templates(t.name);
     if (!files.length) return "**template** `" + t.name + "` (not found)";
@@ -192,4 +211,4 @@ function hover(index, t) {
   return lines.join("\n");
 }
 
-module.exports = { definitions, definitionsOf, references, referencesOf, usageRefs, hover, loc };
+module.exports = { jsModule, definitions, definitionsOf, references, referencesOf, usageRefs, hover, loc };

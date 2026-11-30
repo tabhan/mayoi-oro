@@ -1,5 +1,5 @@
 // Mayoi language-server resolver of the plugin (PLUGIN_NAME), run as
-// `node -e <this> <yaml|xml|php>` by src/launch.sh on the folder's machine.
+// `node -e <this> <yaml|xml|twig|php|javascript>` by src/launch.sh on the folder's machine.
 // scripts/build.mjs prepends tabhan-php's src/resolve.js as UPSTREAM and sets
 // SERVER to the bundled src/server (brotli, base64). Reads {root, settings} on
 // stdin and prints one JSON launch description. Must not contain a dollar sign
@@ -47,6 +47,23 @@ function serverFile(storage) {
   return file;
 }
 
+// javascript: typescript-language-server behind the server when it is
+// installed; without it the server answers module names on its own.
+function javascriptUpstream(launch, opt, env) {
+  const nodeDir = path.dirname(process.execPath);
+  const dirs = [nodeDir].concat((env.PATH || "").split(path.delimiter)).filter(Boolean);
+  const name = opt("javascriptPath", "typescript-language-server");
+  const found = (name.includes("/") || name.includes("\\") ? [name] : dirs.map((d) => path.join(d, name))).find((p) => {
+    try { fs.accessSync(p, fs.constants.X_OK); return fs.statSync(p).isFile(); } catch (e) { return false; }
+  });
+  if (!found) return;
+  // Its `#!/usr/bin/env node` line needs node's folder on the PATH.
+  const up = { command: found, args: opt("javascriptArgs", ["--stdio"]), env: { PATH: dirs.join(path.delimiter) } };
+  launch.env.TABHAN_SYMFONY_UPSTREAM = JSON.stringify(up);
+  const tsserver = opt("tsserverPath", "");
+  if (tsserver) launch.initializationOptions = { tsserver: { path: tsserver } };
+}
+
 function resolveSymfony(input, env, mode) {
   const root = input.root;
   const settings = Object.assign({}, input.settings || {});
@@ -58,7 +75,9 @@ function resolveSymfony(input, env, mode) {
   const args = [file, mode, root];
   if (mode !== "php") {
     if (opt("autoExcludeCache", true)) addCacheExclude(root, storage);
-    return { command: process.execPath, args, env: { TABHAN_PLUGIN: PLUGIN_NAME } };
+    const launch = { command: process.execPath, args, env: { TABHAN_PLUGIN: PLUGIN_NAME } };
+    if (mode === "javascript") javascriptUpstream(launch, opt, env);
+    return launch;
   }
   const up = UPSTREAM.resolve({ root, settings }, env);
   // Intelephense missing: hand Mayoi its name so that it shows the install hint.

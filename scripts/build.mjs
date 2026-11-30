@@ -1,7 +1,8 @@
 // Builds plugin.json's language-server resolvers. Each runs
 //   sh -c <src/launch.sh> tabhan-symfony <resolver> <mode>
-// where launch.sh finds node and runs node -e <resolver> <mode>. The resolver
-// is tabhan-php's src/resolve.js (as UPSTREAM), the bundled src/server/*.js
+// where launch.sh finds node and runs node -e <resolver> <mode>; the mode is
+// the last word of the server's id (php, yaml, xml, twig, javascript). The
+// resolver is tabhan-php's src/resolve.js (as UPSTREAM), the bundled src/server/*.js
 // (brotli + base64, as SERVER) and src/symfony.js.
 // Run: node scripts/build.mjs   (tests fail when plugin.json is out of date)
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
