@@ -31,7 +31,7 @@ mayoi plugin install tabhan/mayoi-php
 Installed this way, `mayoi plugin update tabhan-php` brings the latest release: the `main` branch only ever holds
 released versions. Other choices:
 
-- `mayoi plugin install tabhan/mayoi-php@v1.0.0` stays on that release; `update` does not move it.
+- `mayoi plugin install tabhan/mayoi-php@v1.1.0` stays on that release; `update` does not move it.
 - `mayoi plugin install tabhan/mayoi-php@develop` follows the development branch, which may be unstable.
 
 ## Open files in vendor

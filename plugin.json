@@ -1,7 +1,7 @@
 {
   "name": "tabhan-php",
   "displayName": "PHP (Intelephense)",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Go to Definition, hover, completion, references, diagnostics, symbols and formatting in PHP files, with Intelephense",
   "main": "plugin/main.ts",
   "activation": [
