@@ -89,6 +89,9 @@ test("the hardened patterns read what they read before", () => {
   const tags = xml.tags("<?xml version=\"1.0\"?>\n<!-- <service id=\"no\"/> -->\n<a x=\"1\"><![CDATA[<b/>]]><c y='2'/>t</a><!-- open");
   assert.deepEqual(tags.map((t) => (t.close ? "/" : "") + t.name), ["a", "c", "/a"]);
   assert.equal(tags[1].attrs.y.value, "2");
+  // A comment that is being typed hides nothing: the tags after it are still read.
+  assert.deepEqual(xml.tags("<a><!-- x <b id='1'/></a><!-- y <c id='2'/>").map((t) => (t.close ? "/" : "") + t.name), ["a", "b", "/a", "c"]);
+  assert.deepEqual([...js.imports("const { f: g, h = 1, k } = require('r');\n").keys()], ["g", "k"], "a default value leaves the other names");
 });
 
 // ---- reading files ----
@@ -266,11 +269,24 @@ test("the usage scan is shared, kept until a file changes, and then reads only t
     index.usagesStale();
     await index.usages();
     assert.deepEqual(read, ["templates/base.html.twig"]);
+    // A file saved in the editor (in any server of the folder) is read again alone, also a new one.
+    read.length = 0;
+    const fresh = join(root, "templates/fresh.html.twig");
+    writeFileSync(fresh, "{% extends 'base.html.twig' %}\n");
+    appendFileSync(other, "{# again #}\n");
+    index.saved(fresh);
+    index.saved(other);
+    const u3 = await index.usages();
+    assert.deepEqual(read.sort(), ["templates/base.html.twig", "templates/fresh.html.twig"]);
+    assert.ok(u3.of("template", "base.html.twig").some((x) => x.file === fresh));
+    index.saved(join(root, "vendor/acme/demo-bundle/src/Mailer/Mailer.php")); // outside the scan's folders
+    await index.usages();
+    assert.equal(read.length, 2);
     // New names in the index: every file may use them, so all are read again.
     read.length = 0;
     index.setOpen(join(root, SVC), readFileSync(join(root, SVC), "utf8") + "\n    app.new_name:\n        class: App\\Service\\Newsletter\n");
     await index.usages();
-    assert.equal(read.length, all);
+    assert.equal(read.length, all + 1, "every file, with the new template");
   } finally { platform.usages = saved; }
 });
 
@@ -344,6 +360,18 @@ test("the parse cache: a second index reads no file that did not change; the fir
   const t = Date.now();
   await d.build();
   assert.ok(Date.now() - t < 3000, "waited " + (Date.now() - t) + " ms for a dead process");
+  // An open document's text is never kept as what its file holds.
+  const svc = join(root, SVC);
+  c.setOpen(svc, readFileSync(svc, "utf8") + "\n    app.unsaved:\n        class: App\\Service\\Newsletter\n");
+  await c.rebuildAll(); // reads the open text while it builds
+  assert.equal(c.files.get(svc).mtime, -1);
+  assert.equal(c.service("app.unsaved").length, 1);
+  await c.saveCache();
+  const later = new Index(root);
+  later.cacheFile = cache;
+  await later.build();
+  assert.equal(later.service("app.unsaved").length, 0, "the unsaved text did not reach the cache");
+  assert.equal(later.service("app.cached").length, 1);
   // A broken cache is not used.
   writeFileSync(cache, "{ not json");
   const e = new Index(root);
@@ -367,6 +395,21 @@ test("classes.json: a lock of a process that is gone does not delay it, and an u
   utimesSync(join(dir, "classes.json"), old, old);
   assert.equal(await classes.write(index, dir), false, "same list: compared by its hash");
   assert.equal(statSync(join(dir, "classes.json")).mtimeMs, old.getTime());
+  // The list this server made answers whether a saved file is new (only then is it made again).
+  assert.equal(classes.listed(index, join(index.root, "src/Service/Newsletter.php")), true);
+  assert.equal(classes.listed(index, join(index.root, "src/Service/Renamed.php")), false);
+  // A list another server made meanwhile, though it was the same, is taken as this one's.
+  let lists = 0;
+  const autoload = index.autoload;
+  Object.defineProperty(index, "autoload", { get() { lists++; return autoload; }, configurable: true });
+  const since = Date.now();
+  await sleep(20);
+  assert.equal(await classes.write(index, dir), false);
+  const made = lists;
+  assert.ok(made > 0);
+  assert.equal(await classes.write(index, dir, since), false);
+  assert.equal(lists, made, "not listed again");
+  Object.defineProperty(index, "autoload", { value: autoload, writable: true, configurable: true });
   // A live process's lock is waited for.
   writeFileSync(join(dir, "classes.lock"), String(process.ppid));
   let done = false;
@@ -637,6 +680,14 @@ test("servers of one folder: one writes the side files, another takes over when 
     b.open("config/packages/x.xml", "xml", '<container><services><service id="x" parent="app.told"/></services></container>\n');
     const at = { textDocument: { uri: b.uri("config/packages/x.xml") }, position: { line: 0, character: 50 } };
     await until(async () => (await b.request("textDocument/definition", at)).length === 1, 5000);
+    // And the next save of the same file too.
+    writeFileSync(f, "services:\n    app.told:\n        class: App\\Service\\Newsletter\n    app.told_again:\n        class: App\\Service\\Newsletter\n");
+    a.send({ method: "textDocument/didSave", params: { textDocument: { uri: a.uri("config/packages/told.yaml") } } });
+    b.open("config/packages/y.xml", "xml", '<container><services><service id="y" parent="app.told_again"/></services></container>\n');
+    const at2 = { textDocument: { uri: b.uri("config/packages/y.xml") }, position: { line: 0, character: 50 } };
+    const t2 = Date.now();
+    await until(async () => (await b.request("textDocument/definition", at2)).length === 1, 5000);
+    assert.ok(Date.now() - t2 < 2500, "told at once, not found by the look at the files every 3 s: " + (Date.now() - t2) + " ms");
     // The writer goes away: the other one writes from then on.
     const [gone, left] = writer === pids[0] ? [a, b] : [b, a];
     gone.proc.kill("SIGKILL");

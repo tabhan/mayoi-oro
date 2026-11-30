@@ -91,6 +91,7 @@ class Index {
     this._routed = new Set(); // files with routes or routing imports
     this._routesDirty = false;
     this._usageDirty = new Set(); // files the usage scan has to read again
+    this._usageNew = new Set(); // saved files in the scan's folders, which it may not know yet
     // A file that keeps what the files held, by their time and size, so that the next
     // start (and the other servers of the folder) parse only what changed. null: none.
     this.cacheFile = null;
@@ -256,9 +257,12 @@ class Index {
     const open = this.open.has(file);
     const st = await readStat(file, open ? Infinity : MAX_SIZE);
     if (!st) return this._set(file, null);
-    const body = this.open.has(file) ? this.open.get(file) : st.text;
+    // An open document's text is not what the file holds: marked (-1), so that it is never
+    // taken for the file's (the parse cache), and read again when the document closes.
+    const text = this.open.has(file);
+    const body = text ? this.open.get(file) : st.text;
     if (body === null || body.length > MAX_SIZE) return this._set(file, { mtime: st.mtime, size: st.size, defs: [], refs: [], plat: [] });
-    return this._set(file, this._parse(p, file, body, st.mtime, st.size));
+    return this._set(file, this._parse(p, file, body, text ? -1 : st.mtime, text ? -1 : st.size));
   }
 
   _parse(p, file, body, mtime, size) {
@@ -380,7 +384,8 @@ class Index {
       if (!st || st.mtimeMs !== info.mtime || st.size !== info.size) stale.push(f);
     });
     for (const f of stale) { if (await this._parseFile(f)) changed = true; await pause(); }
-    if (changed) { await this._loadRouting(); this.usagesStale(); }
+    // The changed files are noted one by one for the usage scan (_set).
+    if (changed) { await this._loadRouting(); this.saves++; }
     return changed;
   }
 
@@ -641,12 +646,25 @@ class Index {
   // The usages again when something changed; for the time after an index change or a save.
   usagesSoon(ms) {
     clearTimeout(this._usageTimer);
-    this._usageTimer = setTimeout(() => { if (this.isReady) this.usages().catch((e) => this.log(String(e))); }, ms === undefined ? 1500 : ms);
+    // Only a scan that was made is made again: the first one is the server's to start.
+    this._usageTimer = setTimeout(() => { if (this.isReady && (this._usage || this._usageRun)) this.usages().catch((e) => this.log(String(e))); }, ms === undefined ? 1500 : ms);
     if (this._usageTimer.unref) this._usageTimer.unref();
   }
 
-  // Tells the scan that files may have changed on disk (a save).
+  // Tells the scan that any file may have changed on disk: it looks at all of them again.
   usagesStale() { this._usageStale = true; this.saves++; }
+
+  // A file was saved (in this server or another one of the folder): it alone is read again,
+  // for the index when it is a config file and for the usages when the scan covers it.
+  saved(file) {
+    this.saves++;
+    if (!this.isReady || !file) return;
+    if (parserFor(file) && !this.open.has(file) && (this.files.has(file) || this.dirs.has(path.dirname(file)))) {
+      this._parseFile(file).catch((e) => this.log(String(e)));
+    }
+    const roots = (this.viewDirs || []).concat(path.join(this.root, "src"), (platform.usageDirs && platform.usageDirs(this)) || []);
+    if (roots.some((d) => file.startsWith(d + path.sep))) { this._usageDirty.add(file); this._usageNew.add(file); }
+  }
 
   _usageWanted(f) { return /\.(twig|php)$/.test(f) || platform.usageFile(f) || (this.files.has(f) && !!platform.usageIndexed && platform.usageIndexed(f)); }
 
@@ -660,8 +678,9 @@ class Index {
 
   // Reads the changed files of a scan again.
   async _usagePatch(u) {
-    const files = [...this._usageDirty].filter((f) => u.files.has(f) || this.open.has(f) || this.files.has(f));
+    const files = [...this._usageDirty].filter((f) => u.files.has(f) || this.open.has(f) || this.files.has(f) || this._usageNew.has(f));
     this._usageDirty.clear();
+    this._usageNew.clear();
     for (const f of files) {
       if (!this._usageWanted(f)) { u.files.delete(f); continue; }
       const open = this.open.get(f);
@@ -676,6 +695,7 @@ class Index {
     const t = Date.now();
     const gen = this.namesGen;
     this._usageDirty.clear();
+    this._usageNew.clear();
     const found = [];
     const pause = pacer();
     for (const d of this.viewDirs || []) await configFilesAll(d, found, pause);

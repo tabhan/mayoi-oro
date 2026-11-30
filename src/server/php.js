@@ -1,7 +1,7 @@
 // Minimal PHP source reading: namespace, use imports, class names.
 "use strict";
 
-const MAX_USE = 2000; // a use statement is shorter
+const MAX_USE = 4000; // a use statement is shorter
 
 const FQCN = /^\\?[A-Za-z_\x80-\uffff][\w\x80-\uffff]*(\\[A-Za-z_\x80-\uffff][\w\x80-\uffff]*)+$/;
 

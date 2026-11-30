@@ -63,7 +63,15 @@ async function discover(root, autoload) {
   const bundles = [];
   const roots = [path.join(root, "src"), autoload.vendor];
   const walked = new Set(), twigDirs = [];
-  for (const r of roots) await findBundles(r, 9, bundles, walked, twigDirs);
+  // The folders are walked side by side and answer in any order: each root's bundles are put
+  // in the order of their paths, so that the index (and which of two definitions comes last)
+  // is the same at every start.
+  const byPath = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  for (const r of roots) {
+    const found = await findBundles(r, 9, [], walked, twigDirs);
+    bundles.push(...found.sort((a, b) => byPath(a.file, b.file)));
+  }
+  twigDirs.sort();
   const seen = new Set(bundles.map((b) => b.file));
   for (const cls of bundlesPhp(root)) {
     const f = autoload.file(cls);
@@ -82,8 +90,9 @@ async function discover(root, autoload) {
     try { const r = fs.realpathSync(d); if (!real.has(r)) real.set(r, d); } catch (e) { /* missing */ }
   }
   const configDirs = [...real.values()];
-  const files = [], allDirs = [];
-  await Promise.all(configDirs.map((d) => configFiles(d, files, 6, allDirs)));
+  // Each folder's files, in the order of the folders: the project's config first, then the bundles'.
+  const parts = await Promise.all(configDirs.map(async (d) => { const f = [], dirs = []; await configFiles(d, f, 6, dirs); return { f: f.sort(), dirs }; }));
+  const files = [].concat(...parts.map((p) => p.f)), allDirs = [].concat(...parts.map((p) => p.dirs));
   // Templates: the project's templates/ (and Symfony 3's app/Resources/views) and each bundle's views.
   const viewDirs = [path.join(root, "templates"), path.join(root, "app/Resources/views")];
   for (const b of bundles) {
