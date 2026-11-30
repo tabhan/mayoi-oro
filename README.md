@@ -45,7 +45,7 @@ adds two commands that do:
 | **Open PHP Class** | ⌘⌥T (Ctrl+Alt+T) | Fuzzy-find a class by its name (the `.php` files named like a class, without vendor test folders) and open it at the declaration |
 | **Refresh File List (incl. vendor)** | none | Lists the files again now |
 
-Other ignored folders, such as `var/` or `public/media/`, stay out because Git ignores them. In a folder that is not a
+Ignored folders stay out because Git ignores them, and `var/`, `public/media/` and `public/bundles/` are left out even when Git tracks a file in them (the `openFileExcludes` default). In a folder that is not a
 Git repository, `var/`, `public/media/` and `public/bundles/` are left out. The `openFileExcludes` setting leaves out
 more, as globs relative to the folder: `["vendor/**/docs", "public/build"]`.
 
@@ -80,7 +80,7 @@ Set these under `plugins.tabhan-php` in settings.json, or on the Plugins page of
 | `storagePath` | `.mayoi/tabhan-php` | Where the index cache goes, relative to the project or absolute |
 | `autoExcludeCache` | `true` | Add the cache folder to `.git/info/exclude`, so Git ignores it |
 | `maxMemory` | `0` | Node heap limit for Intelephense, in MB. `0` keeps Node's default |
-| `openFileExcludes` | `[]` | Globs left out of **Open File** and **Open PHP Class**, such as `public/media` |
+| `openFileExcludes` | `["var", "public/media", "public/bundles"]` | Globs left out of **Open File** and **Open PHP Class**, such as `public/media` |
 
 The Composer vendor directory is always indexed, even when Git ignores it. It is read from
 `COMPOSER_VENDOR_DIR`, then from `config.vendor-dir` in `composer.json` (or in the file `COMPOSER` points to),
