@@ -62,7 +62,9 @@ for (const name of ["editor.open", "editor.focus"] as const) {
   });
 }
 
-commands.register(PREFIX + ".openFile", async () => {
+// Open File (incl. vendor). Exported, with the registrations, for plugins built on this one: they
+// may call it from their own commands, or dispose of a command they replace.
+export async function openFile() {
   try {
     const c = await files();
     const it = await window.pick(fileItems(c.paths, recent()), { placeholder: "Open a file, vendor included" });
@@ -70,9 +72,10 @@ commands.register(PREFIX + ".openFile", async () => {
   } catch (e) {
     await window.fail(String(e));
   }
-});
+}
+export const openFileCommand = commands.register(PREFIX + ".openFile", openFile);
 
-commands.register(PREFIX + ".refreshFiles", async () => {
+export const refreshFilesCommand = commands.register(PREFIX + ".refreshFiles", async () => {
   const root = await workspace.root();
   if (root) await window.progress("Listing files", () => loadOnce(root));
 });
