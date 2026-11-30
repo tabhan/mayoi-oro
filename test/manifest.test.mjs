@@ -22,7 +22,7 @@ test("manifest declares the php, yaml and xml servers with resolve", () => {
     [["tabhan-symfony.php", ["php"]], ["tabhan-symfony.yaml", ["yaml"]], ["tabhan-symfony.xml", ["xml"]], ["tabhan-symfony.twig", ["twig"]],
       ["tabhan-symfony.javascript", ["javascript"]]]);
   assert.equal(servers[0].install, "npm install -g intelephense");
-  assert.equal(servers[4].install, "npm install -g typescript-language-server typescript");
+  assert.equal(servers[4].install, "npm install -g typescript-language-server typescript@5");
   for (const s of servers) {
     assert.ok(s.id.startsWith("tabhan-symfony."));
     assert.equal(s.command, undefined, "command and resolve are exclusive");
@@ -71,5 +71,5 @@ test("main.ts exports what plugins built on this one call", () => {
 
 test("symfony.ts adds typescript-language-server to the programs the plugin looks for", () => {
   const src = readFileSync(join(repo, "plugin/symfony.ts"), "utf8");
-  assert.match(src, /requirePrograms\(\[\{ name: "typescript-language-server", [^\]]*setting: "javascriptPath",\s*packages: \["typescript-language-server", "typescript"\]/);
+  assert.match(src, /requirePrograms\(\[\{ name: "typescript-language-server", [^\]]*setting: "javascriptPath",\s*packages: \["typescript-language-server", "typescript@5"\]/);
 });

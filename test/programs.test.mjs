@@ -10,7 +10,7 @@ import { CHECK, missing, missingKey, npmError, report, wanted } from "../plugin/
 
 const PHP = { name: "intelephense", label: "Intelephense", setting: "path", packages: ["intelephense"], what: "PHP" };
 const JS = { name: "typescript-language-server", label: "typescript-language-server", setting: "javascriptPath",
-  packages: ["typescript-language-server", "typescript"], what: "JavaScript" };
+  packages: ["typescript-language-server", "typescript@5"], what: "JavaScript" };
 
 function check(names, env = process.env) {
   const r = spawnSync("sh", ["-c", LAUNCHER, "tabhan-php", CHECK, JSON.stringify(names)], { encoding: "utf8", env });
@@ -54,14 +54,14 @@ test("report: one message for what is missing, and the packages to install", () 
   const both = wanted([PHP, JS], {});
   assert.deepEqual(report(both, "devbox"), {
     message: "Intelephense and typescript-language-server are not installed on devbox. PHP and JavaScript support needs them.",
-    packages: ["intelephense", "typescript-language-server", "typescript"],
+    packages: ["intelephense", "typescript-language-server", "typescript@5"],
   });
   assert.deepEqual(report([both[0]], ""), { message: "Intelephense is not installed. PHP support needs it.", packages: ["intelephense"] });
   const custom = wanted([PHP, JS], { path: "no-such-intelephense" });
   assert.deepEqual(report(missing(custom, {}), "devbox"), {
     message: "typescript-language-server is not installed on devbox. JavaScript support needs it."
       + " Intelephense was not found as no-such-intelephense (the path setting).",
-    packages: ["typescript-language-server", "typescript"],
+    packages: ["typescript-language-server", "typescript@5"],
   });
   assert.deepEqual(report([custom[0]], "devbox"), { message: "Intelephense was not found as no-such-intelephense (the path setting) on devbox.", packages: [] });
   assert.notEqual(missingKey(both), missingKey([both[0]]));

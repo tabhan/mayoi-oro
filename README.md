@@ -115,7 +115,7 @@ The plugin brings the language server for JavaScript files (`.js`, `.mjs`, `.cjs
   answer is empty or stops at the import line, which is what happens for module names only a bundler resolves.
 - Without typescript-language-server, module names and the names imports give are all that works in JavaScript
   files. The server's line in
-  **Plugins → Show Plugin Log** says so. Install it with `npm install -g typescript-language-server typescript`
+  **Plugins → Show Plugin Log** says so. Install it with `npm install -g typescript-language-server typescript@5`
   and restart the server from **Plugins → Show Language Servers**.
 
 Mayoi's built-in **TypeScript** plugin also serves JavaScript, and Mayoi runs one server per language. The built-in
@@ -159,7 +159,10 @@ folders on. The servers run where the files are.
 
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
 - **Required**, the language servers for PHP and JavaScript files, in one command:
-  `npm install -g intelephense typescript-language-server typescript`
+  `npm install -g intelephense typescript-language-server typescript@5`
+
+  `typescript@5`: TypeScript 7 no longer ships the `tsserver.js` that typescript-language-server runs. A project
+  with its own TypeScript 5 or 6 in `node_modules` uses that one.
 
 Without Intelephense, PHP files get only the Symfony names in strings; without typescript-language-server,
 JavaScript files get only module names and the names imports give.

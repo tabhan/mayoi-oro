@@ -9,7 +9,7 @@ type Route = { name: string; path: string; methods: string[]; controller: string
 type Place = { root: string; dir: string };
 
 requirePrograms([{ name: "typescript-language-server", label: "typescript-language-server", setting: "javascriptPath",
-  packages: ["typescript-language-server", "typescript"], what: "JavaScript" }]);
+  packages: ["typescript-language-server", "typescript@5"], what: "JavaScript" }]);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function text(file: string): Promise<string | null> {

@@ -176,7 +176,7 @@ async function handle(m) {
 }
 
 function serve() {
-  if (mode === "javascript") log("typescript-language-server not found: module names only (npm install -g typescript-language-server typescript)");
+  if (mode === "javascript") log("typescript-language-server not found: module names only (npm install -g typescript-language-server typescript@5)");
   reader(process.stdin, (m) => {
     if (!m) return;
     if (m.method === "exit") process.exit(0);
