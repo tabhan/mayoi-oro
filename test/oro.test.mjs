@@ -254,3 +254,155 @@ test("operations: php strings (through Intelephense)", { skip: !installed }, asy
     assert.deepEqual(await def("'unknown_op'", 3), []);
   } finally { c.kill(); }
 });
+
+// ---- ACL resources ----
+const A = "src/Acme/AclBundle";
+const A_ACLS = A + "/Resources/config/oro/acls.yml";
+const A_GRIDS = A + "/Resources/config/oro/datagrids.yml";
+const A_OPS = A + "/Resources/config/oro/actions.yml";
+const A_NAV = A + "/Resources/config/oro/navigation.yml";
+const A_PH = A + "/Resources/config/oro/placeholders.yml";
+const A_CTRL = A + "/Controller/AclController.php";
+const A_CHECK = A + "/Provider/AclChecker.php";
+const A_TWIG = A + "/Resources/views/Acl/block.html.twig";
+
+test("acls: definitions come from acls.yml and #[Acl] attributes, an id may have several", () => {
+  assert.deepEqual(where("acl", "acme_acl_view"), [A_ACLS + ":2"]);
+  assert.deepEqual(where("acl", "acme_acl_attr"), [A_CTRL + ":14"]);
+  // Defined in acls.yml and in an attribute whose arguments span lines.
+  assert.deepEqual(where("acl", "acme_acl_both"), [A_ACLS + ":15", A_CTRL + ":21"].sort());
+  const attr = index.platformDefs("acl", "acme_acl_attr")[0];
+  assert.deepEqual([attr.source, attr.type, attr.permission, attr.cls], ["attribute", "entity", "VIEW", "Oro\\Bundle\\UserBundle\\Entity\\User"]);
+  const yml = index.platformDefs("acl", "acme_acl_view")[0];
+  assert.deepEqual([yml.source, yml.type, yml.permission, yml.cls], ["yaml", "entity", "VIEW", "Oro\\Bundle\\UserBundle\\Entity\\User"]);
+  // Not ACLs: names of routes, the plain string, permissions.
+  for (const n of ["acme_acl_view_route", "VIEW", "CREATE", "ALLOWED"]) assert.deepEqual(index.platformDefs("acl", n), []);
+});
+
+test("acls: keys that take an ACL id are indexed; permission arrays are not ACLs", () => {
+  assert.deepEqual(where("acl.ref", "acme_acl_view"), [A_GRIDS + ":3", A_PH + ":5"].sort());
+  assert.deepEqual(where("acl.ref", "acme_acl_both"), [A_PH + ":5"]);
+  assert.deepEqual(where("acl.ref", "acme_acl_manage"), [A_OPS + ":7", A_PH + ":8"].sort());
+  assert.deepEqual(where("acl.ref", "acme_acl_attr"), [A_CTRL + ":30", A_CTRL + ":33", A_NAV + ":6"].sort());
+  // [CREATE, 'entity:Class'] and ALLOWED name no ACL.
+  for (const n of ["CREATE", "ALLOWED", "entity:Oro\\Bundle\\UserBundle\\Entity\\User", "VIEW"]) assert.deepEqual(index.platformDefs("acl.ref", n), []);
+});
+
+test("acls: Twig and PHP uses are found in calls only", async () => {
+  const list = (await index.usages()).list.filter((u) => u.type === "acl");
+  const at = (f) => [...new Set(list.filter((u) => u.file.endsWith(f)).map((u) => u.id + ":" + (u.line + 1)))].sort();
+  assert.deepEqual(at("block.html.twig"), ["acme_acl_attr:1", "acme_acl_view:2"]);
+  assert.deepEqual(at("AclChecker.php"), ["acme_acl_manage:9"]);
+  // The plain string after the call on the same line is not a use.
+  assert.equal(list.filter((u) => u.file.endsWith("AclChecker.php")).length, 1);
+});
+
+test("acls: only ids of ACL calls and keys resolve; other meanings of the string win", () => {
+  const platform = require("../src/server/platform.js");
+  const fake = (o = {}) => ({
+    _platform: new Map([["acl", new Map()]]),
+    platformDefs: (k, n) => (k === "acl" && n === "my_acl" ? [{}] : []),
+    service: () => (o.svc ? [{}] : []), param: () => [], route: () => (o.route ? [{}] : []),
+  });
+  const call = "{% if is_granted('my_acl') %}", plain = "{{ path('my_acl') }}";
+  const t = (lang, text, needle, idx, base = null) => platform.target(lang, text, { line: 0, character: text.indexOf(needle) + 2 }, "/p/a." + lang, idx, base);
+  assert.deepEqual(t("twig", call, "my_acl", fake()), { kind: "acl", name: "my_acl" });
+  assert.equal(t("twig", plain, "my_acl", fake()), null);
+  assert.equal(t("twig", call, "my_acl", fake({ route: true })), null);
+  const php = "$c->isGranted('my_acl');", base = { kind: "maybeService", id: "my_acl" };
+  assert.deepEqual(t("php", php, "my_acl", fake(), base), { kind: "acl", name: "my_acl" });
+  assert.equal(t("php", "return ['my_acl'];", "my_acl", fake(), base), null);
+  assert.equal(t("php", php, "my_acl", fake({ svc: true }), base), null);
+  assert.equal(t("php", php, "my_acl", fake(), { kind: "class", name: "A\\B" }), null);
+  // An unknown id keeps the default meaning.
+  assert.equal(t("twig", "{{ is_granted('other_acl') }}", "other_acl", fake()), null);
+  // YAML: the key names the id.
+  assert.deepEqual(t("yaml", "acl_resource: my_acl", "my_acl", fake(), { kind: "maybeService", id: "my_acl" }), { kind: "acl", name: "my_acl" });
+  assert.equal(t("yaml", "label: my_acl", "my_acl", fake(), { kind: "maybeService", id: "my_acl" }), null);
+  assert.equal(t("yaml", "acl_resource: [EDIT, $.data]", "EDIT", fake()), null);
+});
+
+test("acls: yaml and twig servers", async () => {
+  const root = index.root;
+  const yaml = new Client(runServerResolver("tabhan-oro.yaml", root), root);
+  const twig = new Client(runServerResolver("tabhan-oro.twig", root), root);
+  try {
+    await Promise.all([yaml.initialize(), twig.initialize()]);
+    for (const f of [A_ACLS, A_GRIDS, A_OPS, A_NAV, A_PH]) yaml.open(f, "yaml");
+    twig.open(A_TWIG, "twig");
+    const def = async (c, rel, needle, off, n) => places(root, await c.request("textDocument/definition", c.at(rel, needle, off, n))).sort();
+    const hover = async (c, rel, needle, off, n) => (await c.request("textDocument/hover", c.at(rel, needle, off, n)))?.contents.value;
+
+    // acl_resource, acl_resource_id and acl (scalar and list) go to the definitions.
+    assert.deepEqual(await def(yaml, A_GRIDS, "acl_resource: acme_acl_view", 20), [A_ACLS + ":2"]);
+    assert.deepEqual(await def(yaml, A_NAV, "acl_resource_id: acme_acl_attr", 22), [A_CTRL + ":14"]);
+    assert.deepEqual(await def(yaml, A_PH, "acl: [acme_acl_view", 10), [A_ACLS + ":2"]);
+    assert.deepEqual(await def(yaml, A_PH, "acme_acl_both]", 3), [A_ACLS + ":15", A_CTRL + ":21"].sort());
+    assert.deepEqual(await def(yaml, A_PH, "acl: acme_acl_manage", 10), [A_ACLS + ":9"]);
+    assert.deepEqual(await def(yaml, A_OPS, "[acme_acl_manage]", 3), [A_ACLS + ":9"]);
+    // Permission arrays and plain values are no ACL ids.
+    assert.deepEqual(await def(yaml, A_OPS, "[CREATE,", 3), []);
+    assert.deepEqual(await def(yaml, A_OPS, "'entity:Oro", 3), []);
+    assert.deepEqual(await def(yaml, A_OPS, "ALLOWED", 3), []);
+    // Other keys with an ACL-looking value stay as they were.
+    assert.deepEqual(await def(yaml, A_OPS, "label: acme.acl.op.plain", 10), []);
+
+    // Hover: the places and what is known.
+    let h = await hover(yaml, A_GRIDS, "acl_resource: acme_acl_view", 20);
+    assert.match(h, /\*\*ACL\*\* `acme_acl_view`/);
+    assert.ok(h.includes(A_ACLS + ":2") && /type entity, permission VIEW, class `Oro\\Bundle\\UserBundle\\Entity\\User`/.test(h), h);
+    h = await hover(yaml, A_PH, "acme_acl_both]", 3);
+    assert.ok(h.includes(A_ACLS + ":15") && h.includes(A_CTRL + ":21"), h);
+    assert.match(h, /\(attribute, type action\)/);
+    assert.ok(!await hover(yaml, A_OPS, "[CREATE,", 3));
+
+    // F12 and references on a definition key, from a usage too.
+    const view = await def(yaml, A_ACLS, "acme_acl_view:", 3);
+    for (const p of [A_ACLS + ":2", A_GRIDS + ":3", A_PH + ":5", A_TWIG + ":2"]) assert.ok(view.includes(p), p + " in " + view.join(" "));
+    assert.ok(!view.includes(A_TWIG + ":3"), view.join(" "));
+    assert.deepEqual(await refsOf(yaml, A_ACLS, "acme_acl_view:", 3), view);
+    assert.deepEqual(await refsOf(yaml, A_GRIDS, "acl_resource: acme_acl_view", 20), view);
+    const attrUses = await refsOf(yaml, A_NAV, "acl_resource_id: acme_acl_attr", 22);
+    assert.deepEqual(attrUses, [A_CTRL + ":14", A_CTRL + ":30", A_CTRL + ":33", A_NAV + ":6", A_TWIG + ":1"].sort());
+    const manage = await refsOf(yaml, A_ACLS, "acme_acl_manage:", 3);
+    assert.deepEqual(manage, [A_ACLS + ":9", A_CHECK + ":9", A_OPS + ":7", A_PH + ":8"].sort());
+
+    // bindings: flow map and block item, class and method.
+    const inClass = (n) => A_CTRL + ":" + n;
+    assert.deepEqual(await def(yaml, A_ACLS, "class: Acme\\AclBundle\\Controller\\AclController, method", 10), [inClass(11)]);
+    assert.deepEqual(await def(yaml, A_ACLS, "method: viewAction", 10), [inClass(15)]);
+    assert.deepEqual(await def(yaml, A_ACLS, "- class: Acme", 12), [inClass(11)]);
+    assert.deepEqual(await def(yaml, A_ACLS, "method: manageAction", 10), [inClass(25)]);
+    assert.deepEqual(await def(yaml, A_ACLS, "class: Oro\\Bundle", 10), [USER_CLASS]);
+
+    // Twig: is_granted only.
+    assert.deepEqual(await def(twig, A_TWIG, "'acme_acl_attr'", 4, 0), [A_CTRL + ":14"]);
+    assert.deepEqual(await def(twig, A_TWIG, "'acme_acl_view'", 4), [A_ACLS + ":2"]);
+    assert.deepEqual(await def(twig, A_TWIG, "'acme_acl_attr'", 4, 1), []);
+    assert.deepEqual(await def(twig, A_TWIG, "'VIEW'", 3), []);
+    assert.match(await hover(twig, A_TWIG, "'acme_acl_view'", 4), /type entity, permission VIEW/);
+    assert.deepEqual(await refsOf(twig, A_TWIG, "'acme_acl_view'", 4), view);
+  } finally { yaml.kill(); twig.kill(); }
+});
+
+test("acls: php attributes and calls (through Intelephense)", { skip: !installed }, async () => {
+  const root = index.root;
+  const c = new Client(runServerResolver("tabhan-oro.php", root), root);
+  try {
+    await c.initialize();
+    await c.waitNote((m) => m.method === "indexingEnded");
+    c.open(A_CTRL, "php");
+    const def = async (needle, off, n) => places(root, await c.request("textDocument/definition", c.at(A_CTRL, needle, off, n))).sort();
+    // AclAncestor and isGranted go to the definition; the id string of #[Acl] lists the uses.
+    assert.deepEqual(await def("AclAncestor('acme_acl_attr", 20), [A_CTRL + ":14"]);
+    assert.deepEqual(await def("isGranted('acme_acl_attr", 15), [A_CTRL + ":14"]);
+    const uses = await def("id: 'acme_acl_attr'", 8);
+    assert.deepEqual(uses, [A_CTRL + ":14", A_CTRL + ":30", A_CTRL + ":33", A_NAV + ":6", A_TWIG + ":1"].sort());
+    assert.deepEqual(await def("id: 'acme_acl_both'", 8), [A_ACLS + ":15", A_CTRL + ":21", A_PH + ":5"].sort());
+    // A permission and a plain string are not ACLs.
+    assert.deepEqual(await def("isGranted('VIEW'", 13), []);
+    assert.deepEqual(await def("return 'acme_acl_attr'", 12), []);
+    const h = await c.request("textDocument/hover", c.at(A_CTRL, "isGranted('acme_acl_attr", 15));
+    assert.match(h.contents.value, /\*\*ACL\*\* `acme_acl_attr`[\s\S]*type entity, permission VIEW/);
+  } finally { c.kill(); }
+});

@@ -106,6 +106,24 @@ Operations and action groups are read from every bundle's `Resources/config/oro/
   `extends`, `substitute_operation`, `action_group` values and Twig and PHP strings (the same scan as grids).
   A name that is both an operation and an action group opens the operation in Twig and PHP.
 
+### ACL resources
+
+ACL ids are read from every bundle's `Resources/config/oro/acls.yml` (the keys under `acls:`) and from `#[Acl(id: ...)]`
+attributes (also the legacy `@Acl(id="...")` annotation) in the PHP files of every bundle's `Controller/` folder,
+including REST controllers no routing import reaches. An id defined in several places lists all of them.
+
+- Go to Definition opens the definitions from `acl_resource`, `acl_resource_id` and `acl` values (a name, or a list
+  such as `acl: [a, b]` or `acl_resource: [a]`), from `is_granted('id')` in Twig, layout YAML and expressions, and
+  from `isGranted('id')`, `#[AclAncestor('id')]` and `#[IsGranted('id')]` in PHP.
+- Only those calls and keys count; a plain string that looks like an ACL id is never an ACL. Arrays that start with
+  a permission (`acl_resource: [EDIT, $.data]`, `[CREATE, 'entity:Class']`) and all-caps values (`VIEW`, `ALLOWED`)
+  name no ACL. An id that is also a service, parameter, route, datagrid or operation keeps that meaning in Twig and
+  PHP strings.
+- Hover shows each definition's place and, where written, its type, permission and class.
+- Go to Definition or Find References on an id's key in `acls.yml`, or on the id string of `#[Acl]`, lists the uses
+  (YAML keys, Twig, PHP, controller attributes), found by the same lazy scan as grids and operations.
+- In `acls.yml`, `bindings` items (`{ class: X, method: y }` or a block item) open the class and the method.
+
 ### Twig
 
 Mayoi highlights `.twig` files already. The plugin adds a language server for them, and Twig lookups in the other

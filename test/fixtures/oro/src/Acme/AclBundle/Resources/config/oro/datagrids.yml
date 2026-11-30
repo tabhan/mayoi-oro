@@ -1,0 +1,4 @@
+datagrids:
+    acme-acl-grid:
+        acl_resource: acme_acl_view
+        entity: Oro\Bundle\UserBundle\Entity\User

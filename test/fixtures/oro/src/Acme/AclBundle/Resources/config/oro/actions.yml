@@ -1,0 +1,10 @@
+operations:
+    acme_acl_op:
+        label: acme.acl.op
+        acl_resource: [CREATE, 'entity:Oro\Bundle\UserBundle\Entity\User']
+    acme_acl_op_list:
+        label: acme.acl.op.list
+        acl_resource: [acme_acl_manage]
+    acme_acl_op_plain:
+        label: acme.acl.op.plain
+        acl_resource: ALLOWED

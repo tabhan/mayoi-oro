@@ -1,0 +1,8 @@
+placeholders:
+    items:
+        acme_acl_block:
+            template: '@AcmeAcl/Acl/block.html.twig'
+            acl: [acme_acl_view, acme_acl_both]
+        acme_acl_other:
+            template: '@AcmeAcl/Acl/block.html.twig'
+            acl: acme_acl_manage

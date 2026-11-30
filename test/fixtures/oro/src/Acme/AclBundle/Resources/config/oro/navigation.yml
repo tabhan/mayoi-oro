@@ -1,0 +1,6 @@
+navigation:
+    menu_config:
+        items:
+            acme_acl_item:
+                label: acme.acl.item
+                acl_resource_id: acme_acl_attr

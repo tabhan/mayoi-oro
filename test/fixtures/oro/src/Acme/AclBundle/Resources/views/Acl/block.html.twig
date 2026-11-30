@@ -1,0 +1,5 @@
+{% if is_granted('acme_acl_attr') %}
+    {{ is_granted('acme_acl_view', entity) }}
+    {{ path('acme_acl_attr') }}
+    {{ is_granted('VIEW', entity) }}
+{% endif %}

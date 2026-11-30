@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const grids = require("./datagrids");
 const actions = require("./actions");
+const acls = require("./acls");
 
 // Each hook of the Oro features in turn: the first answer wins (lists are joined).
 const first = (fn) => (...a) => { for (const f of fn) { const r = f(...a); if (r) return r; } return null; };
@@ -28,15 +29,18 @@ module.exports = {
     return out;
   },
 
-  // Datagrids (datagrids.js) and operations / action groups (actions.js).
-  extraFiles: grids.extraFiles,
-  indexFile: (index, file, text) => grids.indexFile(index, file, text).concat(actions.indexFile(index, file, text)),
+  // Datagrids (datagrids.js), operations / action groups (actions.js) and ACL resources (acls.js).
+  extraFiles: (index, discovered) => grids.extraFiles(index, discovered).concat(acls.extraFiles(index, discovered)),
+  indexFile: (index, file, text) => grids.indexFile(index, file, text).concat(actions.indexFile(index, file, text), acls.indexFile(index, file, text)),
   usageFile: grids.usageFile,
-  usages: (index, text, file) => grids.usages(index, text, file).concat(actions.usages(index, text, file)),
-  // Names in actions.yml first; grids keep the strings of Twig and PHP over operations.
-  target: (lang, text, pos, file, index, base) => (actions.isActionsFile(file) && lang === "yaml" ? actions.target(lang, text, pos, file, index, base) : null)
-    || grids.target(lang, text, pos, file, index, base) || actions.target(lang, text, pos, file, index, base),
-  definitions: first([grids.definitions, actions.definitions]),
-  references: async (index, t) => (await grids.references(index, t)) || actions.references(index, t),
-  hover: first([grids.hover, actions.hover]),
+  usages: (index, text, file) => grids.usages(index, text, file).concat(actions.usages(index, text, file), acls.usages(index, text, file)),
+  // ACL keys and acls.yml first (the key names the id); then names in actions.yml; grids keep the
+  // strings of Twig and PHP over operations; ACL calls (is_granted, isGranted, AclAncestor) last.
+  target: (lang, text, pos, file, index, base) => acls.target(lang, text, pos, file, index, base)
+    || (actions.isActionsFile(file) && lang === "yaml" ? actions.target(lang, text, pos, file, index, base) : null)
+    || grids.target(lang, text, pos, file, index, base) || actions.target(lang, text, pos, file, index, base)
+    || acls.callTarget(lang, text, pos, file, index, base),
+  definitions: first([grids.definitions, actions.definitions, acls.definitions]),
+  references: async (index, t) => (await grids.references(index, t)) || (await actions.references(index, t)) || acls.references(index, t),
+  hover: first([grids.hover, actions.hover, acls.hover]),
 };

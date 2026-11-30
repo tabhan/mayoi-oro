@@ -1,0 +1,17 @@
+acls:
+    acme_acl_view:
+        type: entity
+        class: Oro\Bundle\UserBundle\Entity\User
+        permission: VIEW
+        label: acme.acl.view
+        bindings:
+            - { class: Acme\AclBundle\Controller\AclController, method: viewAction }
+    acme_acl_manage:
+        type: action
+        label: acme.acl.manage
+        bindings:
+            - class: Acme\AclBundle\Controller\AclController
+              method: manageAction
+    acme_acl_both:
+        type: action
+        label: acme.acl.both

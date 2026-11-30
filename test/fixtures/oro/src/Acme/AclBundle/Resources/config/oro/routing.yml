@@ -1,0 +1,3 @@
+acme_acl:
+    resource: '@AcmeAclBundle/Controller'
+    type: attribute
