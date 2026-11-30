@@ -25,3 +25,12 @@ services:
     app.factory_made:
         class: App\Service\Newsletter
         factory: ['@app.newsletter', 'create']
+
+    _app.abstract:
+        abstract: true
+        class: App\Service\Newsletter
+
+    app.child:
+        parent: _app.abstract
+        calls:
+            - [useLogger, ['@logger']]

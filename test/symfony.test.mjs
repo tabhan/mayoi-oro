@@ -64,8 +64,8 @@ test("yaml: alias, parent and service id key", async () => {
 
 test("yaml: %parameter%, method in calls and factory, import resource", async () => {
   assert.deepEqual(await def(yaml, SVC, "%app.sender%", 3), ["config/services.yaml:5"]);
-  assert.deepEqual(await def(yaml, SVC, "setLogger", 2), ["src/Service/Newsletter.php:7"]);
-  assert.deepEqual(await def(yaml, SVC, "'create'", 2), ["src/Service/Newsletter.php:11"]);
+  assert.deepEqual(await def(yaml, SVC, "setLogger", 2), ["src/Service/Newsletter.php:9"]);
+  assert.deepEqual(await def(yaml, SVC, "'create'", 2), ["src/Service/Newsletter.php:13"]);
   assert.deepEqual(await def(yaml, SVC, "packages/extra.yaml", 2), ["config/packages/extra.yaml:1"]);
 });
 
@@ -111,7 +111,7 @@ test("php config: definitions, aliases and references are indexed", () => {
 
 test("class declaration entries: explicit services and resource prototypes", () => {
   const e = index.classEntries("App\\Service\\Newsletter").map((d) => d.type + ":" + d.id);
-  assert.deepEqual(e.sort(), ["prototype:App\\", "service:app.factory_made", "service:app.newsletter"].sort());
+  assert.deepEqual(e.sort(), ["prototype:App\\", "service:_app.abstract", "service:app.factory_made", "service:app.newsletter"].sort());
   const m = index.classEntries("Acme\\DemoBundle\\Mailer\\Mailer").map((d) => d.id);
   assert.deepEqual(m.sort(), ["Acme\\DemoBundle\\Mailer\\Mailer", "acme.mailer", "app.extra"].sort());
   assert.ok(existsSync(join(root, "src/Service/Newsletter.php")));
@@ -157,4 +157,9 @@ test("php: strings in indented attributes and after escaped quotes", () => {
   assert.deepEqual(phpTarget(line, { line: 0, character: line.indexOf("app.") + 2 }), { kind: "maybeService", id: "app.newsletter" });
   const l2 = "$a = 'it\\'s'; $b = 'app.newsletter';";
   assert.deepEqual(phpTarget(l2, { line: 0, character: l2.indexOf("app.") + 2 }), { kind: "maybeService", id: "app.newsletter" });
+});
+
+test("yaml: ids starting with _ and methods from traits", async () => {
+  assert.deepEqual(await def(yaml, SVC, "parent: _app", 10), ["config/services.yaml:29"]);
+  assert.deepEqual(await def(yaml, SVC, "useLogger", 2), ["src/Service/LoggerTrait.php:7"]);
 });

@@ -125,7 +125,7 @@ function parse(text) {
     const l = ls[i];
     const anc = ancs[i];
     const top = anc.length && /^when@/.test(anc[0]) ? anc.slice(1) : anc;
-    if (l.key !== null && !l.dash && top.length === 1 && top[0] === "services" && !l.key.startsWith("_")) {
+    if (l.key !== null && !l.dash && top.length === 1 && top[0] === "services" && l.key !== "_defaults" && l.key !== "_instanceof") {
       const d = { type: "service", id: l.key, line: l.line, character: l.keyCol, length: l.keyLen };
       const v = l.value;
       if (/^['"]?@/.test(v)) d.alias = unquote(v).replace(/^@/, "");

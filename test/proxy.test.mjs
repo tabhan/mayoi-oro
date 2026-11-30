@@ -49,7 +49,7 @@ test("a parameter name string opens its definition", { skip: !installed }, async
 
 test("the class declaration opens its service definitions", { skip: !installed }, async () => {
   const r = places(root, await c.request("textDocument/definition", c.at(NEWS, "class Newsletter", 8)));
-  assert.deepEqual(r.sort(), ["config/services.yaml:11", "config/services.yaml:15", "config/services.yaml:25"].sort());
+  assert.deepEqual(r.sort(), ["config/services.yaml:11", "config/services.yaml:15", "config/services.yaml:25", "config/services.yaml:29"].sort());
 });
 
 test("other definitions still come from Intelephense", { skip: !installed }, async () => {

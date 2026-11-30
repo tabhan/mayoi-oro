@@ -10,6 +10,8 @@ function normalize(name) { return name.replace(/^\\/, "").replace(/\\\\/g, "\\")
 
 // namespace and use map of a PHP file's text.
 function imports(text) {
+  const decl = text.search(/^[^\n*/#]*?\b(class|interface|trait|enum)\s+\w/m);
+  if (decl > 0) text = text.slice(0, decl); // `use` inside a class body is a trait
   const ns = (/^\s*namespace\s+([\w\\]+)\s*[;{]/m.exec(text) || [])[1] || "";
   const uses = new Map();
   const re = /^\s*use\s+(?!function\b|const\b)([^;]+);/gm;
@@ -60,4 +62,15 @@ function parentOf(text, short) {
   return m ? qualify(m[1], imports(text)) : null;
 }
 
-module.exports = { isClassName, normalize, imports, qualify, findDeclaration, findMethod, parentOf, posOf };
+// Traits used inside class bodies of text, qualified.
+function traitsOf(text) {
+  const body = text.slice(Math.max(0, text.search(/\b(class|trait|enum)\s+\w/)));
+  const ctx = imports(text);
+  const out = [];
+  for (const m of body.matchAll(/^\s*use\s+([\w\\\s,]+?)\s*[;{]/gm)) {
+    for (const n of m[1].split(",")) if (n.trim()) out.push(qualify(n.trim(), ctx));
+  }
+  return out;
+}
+
+module.exports = { traitsOf, isClassName, normalize, imports, qualify, findDeclaration, findMethod, parentOf, posOf };

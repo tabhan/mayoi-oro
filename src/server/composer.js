@@ -96,13 +96,18 @@ class Autoload {
   }
 
   // The method's declaration in the class or its parents.
-  locateMethod(cls, method) {
-    for (let i = 0; cls && i < 8; i++) {
+  locateMethod(cls, method, depth) {
+    depth = depth || 0;
+    for (let i = 0; cls && i < 8 && depth < 4; i++) {
       const f = this.file(cls);
       if (!f) return null;
       const text = read(f) || "";
       const p = php.findMethod(text, method);
       if (p) return Object.assign({ file: f }, p);
+      for (const tr of php.traitsOf(text)) {
+        const l = this.locateMethod(tr, method, depth + 1);
+        if (l) return l;
+      }
       cls = php.parentOf(text, php.normalize(cls).split("\\").pop());
     }
     return null;

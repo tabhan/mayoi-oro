@@ -4,6 +4,8 @@ namespace App\Service;
 
 class Newsletter
 {
+    use LoggerTrait;
+
     public function setLogger($logger): void
     {
     }
