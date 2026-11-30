@@ -1,4 +1,5 @@
 // Pure helpers of Go to Oro Definition (no Mayoi API here, so that node --test can load them).
+import { bundleItems, templateItems } from "./lists.mjs";
 
 // Pick items from translations.json ([[file, locale, domain, [[key, line, value]]]]): the key is
 // the label and the text is in the description, so both are searched.
@@ -12,8 +13,8 @@ export function translationItems(data) {
   return out;
 }
 
-// Pick items from oro.json and routes.json, each with its type.
-export function definitionItems(symbols, routes) {
+// Pick items from oro.json, routes.json, bundles.json and templates.json, each with its type.
+export function definitionItems(symbols, routes, bundles, templates) {
   const out = (Array.isArray(symbols) ? symbols : []).map((s) => ({
     type: s.type, label: s.name, description: s.type, detail: s.file + ":" + (s.line + 1), file: s.file, line: s.line,
   }));
@@ -21,6 +22,8 @@ export function definitionItems(symbols, routes) {
     out.push({ type: "route", label: r.name, description: "route " + (r.methods.length ? r.methods.join("|") + " " : "") + r.path,
       detail: r.controller || r.file + ":" + (r.line + 1), file: r.file, line: r.line });
   }
+  for (const it of bundleItems(bundles)) out.push(Object.assign(it, { type: "bundle" }));
+  for (const it of templateItems(templates)) out.push(Object.assign(it, { type: "template" }));
   return out;
 }
 

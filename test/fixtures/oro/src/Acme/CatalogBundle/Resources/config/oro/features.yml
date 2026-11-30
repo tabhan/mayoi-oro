@@ -1,0 +1,5 @@
+features:
+    acme_catalog_brands:
+        label: Brands
+        entities:
+            - Acme\CatalogBundle\Entity\Brand

@@ -65,6 +65,19 @@ tabhan-symfony already provide instead of duplicating it.
 - Install prompt for missing language servers comes from tabhan-php (`requirePrograms`), typescript-language-server
   added by tabhan-symfony.
 
+- Bundle-aware navigation (decided 2026-12-01; scope item C). Generic parts live in tabhan-symfony (first line of
+  a Twig file = the file: override ↔ original, uses incl. controllers; `#[Template]` without a name;
+  `'@XBundle/...'` in PHP; `bundles.json` / `templates.json`; hooks `hoverMore` / `referencesMore`). Oro parts:
+  `src/server/bundles.js` (`#[Layout]` → `layouts/<theme>/<route>/` folders and back from `layout:`; `bundles/...`
+  in PHP; hover on a bundle's class; widget container templates of `TemplateListener`, target `tpl.containers`)
+  and `src/server/entities.js` (platform kind `entity.use`: every class name of `Resources/config/oro/**.yml`
+  except the files api.js, oroconfigs.js and acls.js index; joined with `api.*`, `search.entity` and ACL `cls` for
+  the hover and references of a class name or declaration). Oro 7 facts checked in buckman: Symfony's `#[Template]`
+  requires a name; Twig overrides are `templates/bundles/` only (no `@!` use in Oro, no bundle inheritance); layout
+  folders come from `ThemePathProvider` (theme, action, route_name).
+- Search box types `bundle` and `template` read `bundles.json` and `templates.json`; both are part of All types
+  (8,100 rows on buckman). The Go to Template / Go to Bundle commands of tabhan-symfony are disposed of.
+
 ## README
 
 - Prerequisites, then `mayoi plugin install tabhan/mayoi-oro`. Says it includes tabhan-symfony's and tabhan-php's

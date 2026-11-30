@@ -17,6 +17,7 @@ const lookup = require("./lookup");
 const js = require("./js");
 const platform = require("./platform");
 const classes = require("./classes");
+const twig = require("./twig");
 
 const mode = process.argv[2] || "yaml";
 const out = process.stdout;
@@ -36,10 +37,32 @@ function writeFile(name, text) {
   fs.renameSync(tmp, file);
 }
 
-// routes.json for the Go to Route command, and the platform's files (afterIndex).
+// A side file whose content changed since this server wrote it.
+const written = new Map();
+function writeChanged(name, text) {
+  if (written.get(name) === text && fs.existsSync(path.join(storage, name))) return;
+  written.set(name, text);
+  writeFile(name, text);
+}
+
+// bundles.json ([[name, class file]]) and templates.json ([[template name, file]]) for the
+// Go to Bundle and Go to Template commands. The template folders are listed again at most
+// every 30 s, and when a template is saved.
+let templates = null;
+function writeLists() {
+  const rel = (f) => { const r = path.relative(index.root, f); return r.startsWith("..") ? f : r.split(path.sep).join("/"); };
+  writeChanged("bundles.json", JSON.stringify(index.bundles.map((b) => [b.name, rel(b.file)]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))));
+  if (!templates || templates.bundles !== index.bundles || Date.now() - templates.at > 30000) {
+    templates = { at: Date.now(), bundles: index.bundles, text: JSON.stringify(twig.list(index)) };
+  }
+  writeChanged("templates.json", templates.text);
+}
+
+// routes.json for the Go to Route command, the lists above, and the platform's files (afterIndex).
 let sideTimer = null, routesText = "";
 function writeSide() {
   clearTimeout(sideTimer);
+  try { writeLists(); } catch (e) { log("cannot write the bundle and template lists: " + e.message); }
   try {
     const list = [];
     for (const defs of index.routes.values()) {
@@ -126,7 +149,7 @@ async function target(params) {
   const find = () => {
     let t = targetOf(text, params.position);
     try { t = platform.target(mode, text, params.position, file, index, t) || t; } catch (e) { log(String(e && e.stack || e)); }
-    return t;
+    return t || (mode === "twig" ? twig.fileTarget(params.position, file) : null);
   };
   // JavaScript: the text alone says whether a string is ours. Everything else
   // is the upstream server's and must not wait while the index builds.
@@ -168,7 +191,7 @@ async function handle(m) {
     }
     case "textDocument/hover": {
       const { t, file } = await target(m.params);
-      const v = lookup.hover(index, t, file);
+      const v = await lookup.hover(index, t, file);
       return v ? { contents: { kind: "markdown", value: v } } : null;
     }
     default: throw Object.assign(new Error("unhandled " + m.method), { code: -32601 });
@@ -182,7 +205,10 @@ function serve() {
     if (m.method === "exit") process.exit(0);
     if (m.method && m.id === undefined) {
       try { trackDocument(m); } catch (e) { log(String(e && e.stack || e)); }
-      if (m.method === "textDocument/didSave" && index) index.refresh(true).catch((e) => log(String(e)));
+      if (m.method === "textDocument/didSave" && index) {
+        index.refresh(true).catch((e) => log(String(e)));
+        if (mode === "twig") { templates = null; writeRoutes(); } // a new template joins templates.json
+      }
       return;
     }
     if (!m.method) return;
@@ -248,7 +274,7 @@ function proxy() {
         try {
         if (!t || t.kind === "maybeService" && !index.service(t.id).length && !index.param(t.id).length && !index.route(t.id).length) return forward();
         if (m.method === "textDocument/hover") {
-          const v = lookup.hover(index, t, file);
+          const v = await lookup.hover(index, t, file);
           if (!v) return forward();
           waiting.set(key(m.id), (r) => {
             const res = r.result;

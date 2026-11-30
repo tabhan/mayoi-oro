@@ -1,0 +1,4 @@
+workflows:
+    acme_catalog_brand_flow:
+        entity: Acme\CatalogBundle\Entity\Brand
+        entity_attribute: brand

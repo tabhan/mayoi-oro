@@ -90,7 +90,7 @@ versions. Other choices:
 | **Hover** | Rest the pointer on the name, or ⌘K ⌘I | Rest the pointer on the name, or Ctrl+K Ctrl+I |
 | **Find References** | ⇧F12 | Shift+F12 |
 | **Go Back** / **Go Forward** | ⌃- / ⌃⇧- | Alt+Left / Alt+Right |
-| **Go to Oro Definition**: search definitions, routes, JS modules, PHP classes, translations and files (vendor included) | ⌘; | Ctrl+; |
+| **Go to Oro Definition**: search definitions, routes, bundles, templates, JS modules, PHP classes, translations and files (vendor included) | ⌘; | Ctrl+; |
 | **Rebuild Index**: read the project again now | ⇧⌘; | Ctrl+Shift+; |
 | **Toggle Twig Comment** | ⌥⌘/ | Ctrl+Alt+/ |
 | Command palette | ⇧⌘P | Ctrl+Shift+P |
@@ -112,7 +112,8 @@ Hover shows the same facts without leaving the file.
 ## What you can click
 
 The examples in this guide are real files of OroCommerce 7.0, so you can open them in your own project with
-**Go to Oro Definition** (⌘; / Ctrl+;, then **File (incl. vendor)**). Paths starting with `ShoppingListBundle/`, `CheckoutBundle/` or `OrderBundle/` are
+**Go to Oro Definition** (⌘; / Ctrl+;, then **File (incl. vendor)**). Paths starting with `ShoppingListBundle/`,
+`CheckoutBundle/`, `OrderBundle/`, `ProductBundle/` or `UPSBundle/` are
 under `vendor/oro/commerce/src/Oro/Bundle/`; paths starting with `platform/` are under
 `vendor/oro/platform/src/Oro/Bundle/`. In the snippets, `# ← ` marks the name to click and says where it goes;
 lines not needed for the example are left out.
@@ -123,6 +124,11 @@ lines not needed for the example are left out.
 | Routing files, PHP, Twig | Route name, `controller` | The route's attribute or routing key; the controller method | [Routes](#routes), [Oro routing](#routing-oro_auto) |
 | Any file | A name ending in `.twig` | The template | [Twig](#twig) |
 | Twig templates | Function, filter, test | The PHP method behind it | [Twig](#twig) |
+| Twig templates | The first line of the file | The template it overrides, or its override; ⇧F12 / Shift+F12 lists the controllers and templates that use it | [Bundles](#bundles) |
+| Controllers | `#[Layout]` | The layout update folder of the action's route | [Bundles](#bundles) |
+| PHP files | `'@OroTagBundle/Resources/...'`, `'bundles/oroups/img/...'` | The bundle's file; its public file | [Bundles](#bundles) |
+| Entity classes, a class name in YAML | Hover, ⇧F12 / Shift+F12 on `class ShoppingList` | Every Oro config that names the entity: grids, API, search, ACL, workflows, operations, features | [Bundles](#bundles) |
+| A bundle's class, `bundles.yml` | Hover on `class OroShoppingListBundle` | What the bundle holds: config files, migrations, layout themes | [Bundles](#bundles) |
 | `datagrids.yml` | `extends`, entity classes, `type` names | The grid, the class, the PHP class of the type | [Datagrids](#datagrids), [types](#datagrid-type-names) |
 | `actions.yml` | `extends`, `action_group`, `datagrids`, `routes`, `acl_resource` | Operation, action group, grid, route, ACL | [Operations](#operations-and-action-groups) |
 | `actions.yml`, workflows, `processes.yml` | `'@call_service_method'`, `'@equal'` and other `@` keys | The PHP class of the action or condition | [Actions and conditions](#action-and-condition-keys) |
@@ -140,7 +146,7 @@ lines not needed for the example are left out.
 | `features.yml`, `feature_enabled()` | Feature, toggle, and each listed item | The feature, the field, the route, grid, operation, workflow | [Features](#features) |
 | `placeholders.yml`, `{% placeholder %}` | Placeholder, item, `applicable` | Placeholder, item, service and method | [Placeholders](#placeholders) |
 | `search.yml`, `processes.yml`, `dashboards.yml`, ... | Classes, routes, templates, names | What they name | [Other config files](#other-config-files) |
-| Anywhere | **Go to Oro Definition** | A picker over grids, operations, ACLs, workflows, menus, routes, JS modules, PHP classes and translations | [Picker](#go-to-oro-definition) |
+| Anywhere | **Go to Oro Definition** | A picker over grids, operations, ACLs, workflows, menus, routes, bundles, templates, JS modules, PHP classes and translations | [Picker](#go-to-oro-definition) |
 
 ## PHP
 
@@ -256,8 +262,11 @@ Click **`oro_config_value`**: opens `ConfigExtension::getConfigValue()` in
 - **Functions, filters and tests** (`foo()`, `|bar`, `is baz`) open the PHP method that implements them, found in
   the Twig extensions (`new TwigFunction|TwigFilter|TwigTest(...)` and `#[AsTwigFunction]`-style attributes) of the
   folders named like `Twig` in `src/` and the vendor directory.
-- **Find References** on a template name lists the templates and the `src/` PHP files that use it.
+- **Find References** on a template name lists the templates and the PHP files that use it: the PHP files of
+  `src/` and the controllers of every bundle.
 - **Hover** shows the files a template name loads, and the method behind a function, filter or test.
+- **The first line of a template stands for the file itself**: from there you reach the template it overrides and
+  the controllers that render it. See [Bundles](#bundles).
 - **Toggle Twig Comment** (⌥⌘/ on Mac, Ctrl+Alt+/ on Windows/Linux) wraps the selected lines in `{# #}`, or
   unwraps them. Mayoi's own Toggle Line Comment has no Twig comment.
 
@@ -763,6 +772,185 @@ datagrids:
 - The one-line form works too: `name: { type: string, data_name: p.name }`.
 - **Hover** shows the kind of type, the class, the service id and where the tag is.
 
+### Bundles
+
+Navigation that follows how a bundle is laid out: the controller and its template, a template and its override, a
+storefront action and its layout folder, an entity and the config files that name it.
+
+| Action | Mac | Windows / Linux |
+| --- | --- | --- |
+| Go to Definition | ⌘-click, or F12 | Ctrl-click, or F12 |
+| Find References | ⇧F12 | Shift+F12 |
+| Hover | Rest the pointer, or ⌘K ⌘I | Rest the pointer, or Ctrl+K Ctrl+I |
+| Search bundles and templates | ⌘; | Ctrl+; |
+
+**Controller to template.** A template name in `#[Template]`, `render()` or `renderView()` opens the template, like
+every template name:
+
+```php
+// platform/UserBundle/Controller/UserController.php
+#[Template('@OroUser/User/view.html.twig')]      // ← platform/UserBundle/Resources/views/User/view.html.twig
+```
+
+Symfony's `#[Template]` always has a name in Oro 7 (the attribute's `$template` argument is required), so there is
+no default template to guess. In older code, `#[Template]` or `@Template()` without a name opens the template
+SensioFrameworkExtraBundle guessed from the action: `@AcmeDemo/notice/list.html.twig`, or
+`@AcmeDemo/Notice/list.html.twig`, for `NoticeController::listAction`.
+
+**Template to controller.** A template has no line that names it, so **its first line stands for the file**. Put
+the cursor anywhere on line 1 that is not a name of its own (the `extends` keyword, a tag, a comment):
+
+```twig
+{# ProductBundle/Resources/views/Product/index.html.twig #}
+{% extends '@OroUI/actions/index.html.twig' %}   {# ← on "extends": ⇧F12 lists ProductController.php:79 #}
+```
+
+- **Find References** (⇧F12 / Shift+F12) lists the places that use the template: `extends`, `include`, `embed`,
+  `import` in Twig files, and `#[Template('...')]`, `render('...')`, `renderView('...')` in the PHP files of `src/`
+  and in the controllers of every bundle. Here: `#[Template('@OroProduct/Product/index.html.twig')]` on
+  `ProductController::indexAction`.
+- **Hover** shows the template's name (`@OroProduct/Product/index.html.twig`), its override or what it overrides,
+  and the first uses.
+- **Go to Definition** opens the other file of the same name (see below); when there is none, it lists the uses.
+- Clicking `'@OroUI/actions/index.html.twig'` itself still opens that template.
+
+**Template overrides.** A file in your project's `templates/bundles/<Bundle>/` replaces the bundle's template of
+the same name. OroCommerce 7.0 has no other way to override a Twig template: no bundle inherits from another, and
+theme folders hold layout block themes, which have [their own lookup](docs/layouts.md).
+
+```twig
+{# templates/bundles/OroProductBundle/Product/index.html.twig (your project) #}
+{% extends '@!OroProduct/Product/index.html.twig' %}   {# ← on "extends", F12: the template it replaces #}
+```
+
+- On line 1 of an override, **Go to Definition** opens the bundle's template
+  (`ProductBundle/Resources/views/Product/index.html.twig`); hover says `overrides ...`.
+- On line 1 of the bundle's template, **Go to Definition** opens the override, and hover says
+  `overridden by templates/bundles/OroProductBundle/Product/index.html.twig (used)`.
+- A name written `@!OroProduct/...` means the bundle's file only, and counts as a use of that file only.
+
+**Widget containers.** Oro's `TemplateListener` swaps a template for its container variant when the request has
+`_widgetContainer`: `@OroNote/Note/update.html.twig` becomes `@OroNote/Note/dialog/update.html.twig`.
+
+```php
+// platform/NoteBundle/Controller/NoteController.php
+#[Template('@OroNote/Note/update.html.twig')]    // ← platform/NoteBundle/Resources/views/Note/dialog/update.html.twig
+```
+
+`Note/update.html.twig` does not exist, only the `dialog` one: the name opens it. On line 1 of
+`Note/dialog/update.html.twig`, Find References lists `NoteController.php:113` and `:134`, the actions it is
+rendered for. Hover on a template name lists its `widget/` and `dialog/` variants.
+
+**Storefront actions and layout folders.** An action with `#[Layout]` renders the layout updates of the folder
+named after its route, `layouts/<theme>/<route name>/`, in every bundle:
+
+```php
+// ShoppingListBundle/Controller/Frontend/ShoppingListController.php
+#[Route(path: '/{id}', name: 'oro_shopping_list_frontend_view', ...)]
+#[Layout]                                        // ← ShoppingListBundle/Resources/views/layouts/default/oro_shopping_list_frontend_view/layout.yml
+```
+
+Click **`Layout`**: lists the layout updates and block themes of every folder of that name (`layout.yml` and
+`layout.html.twig` of ShoppingListBundle, and the files other bundles add for the same route), your project's
+first. Hover lists the folders by theme. `#[Layout(action: 'x')]` adds the folders named after the action.
+
+```yaml
+# ShoppingListBundle/Resources/views/layouts/default/oro_shopping_list_frontend_view/layout.yml
+layout:                                          # ← the route: ShoppingListController::viewAction
+    imports:
+```
+
+Click **`layout`** in a file of such a folder: opens the route, `#[Route(... name: 'oro_shopping_list_frontend_view')]`
+above `viewAction`. Hover shows the route's path and controller. On line 1 of a block theme in the folder
+(`layout.html.twig`), hover names the route and the controller too.
+
+**Entities in Oro config.** Hover on the name of an entity's class declaration, or on the class name in any YAML
+file:
+
+```php
+// ShoppingListBundle/Entity/ShoppingList.php
+class ShoppingList implements                    // ← hover: where Oro configures it; ⇧F12: all those places
+```
+
+```
+Oro configuration of ShoppingList
+- table oro_shopping_list, repository ShoppingListRepository at …/Entity/ShoppingList.php:44
+- #[Config] at …/Entity/ShoppingList.php:47, routes oro_shopping_list_index, oro_shopping_list_view, scopes entity, ownership, dataaudit, security, email, integration
+- entity.yml virtual_fields in …/ShoppingListBundle/Resources/config/oro/entity.yml:3
+- datagrid base-shopping-list-grid (extended_entity_name, from) in …/ShoppingListBundle/Resources/config/oro/datagrids.yml:4
+- API api_frontend.yml (entities) in …/ShoppingListBundle/Resources/config/oro/api_frontend.yml:11
+- search (alias oro_shopping_list) in …/ShoppingListBundle/Resources/config/oro/search.yml:2
+- ACL oro_shopping_list_frontend_view (VIEW) in …/ShoppingListBundle/Resources/config/oro/acls.yml:2
+- workflow b2b_flow_checkout (init_entities) in …/CheckoutBundle/Resources/config/oro/workflows/includes/base_transitions.yml:33
+- operation oro_shoppinglist_delete (entities) in …/ShoppingListBundle/Resources/config/oro/actions.yml:248
+- feature shopping_lists (entities, api_resources) in …/ShoppingListBundle/Resources/config/oro/features.yml:15
+```
+
+(The hover shows whole paths; they are shortened here.) What is listed:
+
+| Place | What counts |
+| --- | --- |
+| The class itself | `#[ORM\Table]`, the repository, `#[Config]` with its routes and the scopes of `defaultValues` |
+| `datagrids.yml` | Every key that names the class: `from`, `join`, `extended_entity_name`, `entity_name`, ... per grid |
+| `api.yml`, `api_frontend.yml`, other `api_*.yml` | `entities`, `entity_aliases`, and `target_class` in Find References |
+| `search.yml`, `website_search.yml` | The entity's entry, with its alias |
+| `acls.yml`, `#[Acl(class: ...)]` | Each ACL resource of the class, with its permission |
+| Workflow files | `entity` and every other key of a workflow that names the class |
+| `actions.yml` | `entities`, `exclude_entities` and every other key that names the class, per operation or action group |
+| `processes.yml` | `entity` of a definition, triggers |
+| `features.yml` | `entities`, `api_resources` |
+| `entity.yml`, and every other `Resources/config/oro/*.yml` | The section that names the class (`entity_aliases`, `virtual_fields`, `exclusions`, `permissions.yml`, `cache_metadata.yml`, ...) |
+
+- The hover shows up to five entries of each kind and says how many it left out; **Find References** (⇧F12 /
+  Shift+F12) lists every place. In PHP files both are added to Intelephense's own hover and references, after
+  the Symfony services of the class.
+- On an entity key of `api.yml` or `search.yml`, the hover keeps its API or search details first and adds the
+  rest below.
+- It works for any class a config file names, not only entities: a form type named in a workflow, for example.
+  `entity_config.yml` names scopes, not classes, so it has nothing to list.
+
+**A bundle's class.** Hover on the class of a bundle, or on its name in `bundles.yml`:
+
+```yaml
+# ShoppingListBundle/Resources/config/oro/bundles.yml
+bundles:
+    - { name: Oro\Bundle\ShoppingListBundle\OroShoppingListBundle, priority: 60 }   # ← OroShoppingListBundle.php
+```
+
+```
+Oro configuration of OroShoppingListBundle
+- bundles.yml (priority 60) in …/ShoppingListBundle/Resources/config/oro/bundles.yml:2
+
+Oro bundle OroShoppingListBundle — vendor/oro/commerce/src/Oro/Bundle/ShoppingListBundle/
+- Resources/config/oro/: acl_categories, acls, actions, api_frontend, app, assets, bundles, datagrids, entity, features, jsmodules, navigation, permissions, routing, search, system_configuration
+- migrations: installer Migrations/Schema/OroShoppingListBundleInstaller.php, 17 versions, latest Migrations/Schema/v1_18/
+- layout themes: default
+- folders: Resources/views/, Resources/public/, Resources/translations/, Controller/, Entity/
+```
+
+Click the class name in `bundles.yml` to open the bundle's class; on `class OroShoppingListBundle`, Find References
+lists the `bundles.yml` line that registers it.
+
+**Bundle files in PHP strings.**
+
+```php
+// platform/TagBundle/Api/Processor/AddTagsAssociationDescriptions.php
+private const TAGS_ASSOCIATION_DOC_RESOURCE = '@OroTagBundle/Resources/doc/api/tags_association.md';
+                                              // ← platform/TagBundle/Resources/doc/api/tags_association.md
+```
+
+```php
+// UPSBundle/Provider/ChannelType.php
+return 'bundles/oroups/img/ups-logo.gif';        // ← UPSBundle/Resources/public/img/ups-logo.gif
+```
+
+`'@XBundle/...'` opens the file of that bundle, as `$kernel->locateResource()` finds it. `'bundles/<name>/...'`
+opens the bundle's `Resources/public/` file, as in YAML and Twig. Both open files, not folders:
+`locateResource('@OroImapBundle/Migrations/Data/ORM/emails')` names a folder and opens nothing.
+
+**Search.** [Go to Oro Definition](#go-to-oro-definition) has two types for this: **bundle** (every bundle; the row
+opens its class and shows its folder) and **template** (every Twig template by the name Twig loads it by).
+
 ### Translations
 
 A translation key opens the line that defines it. The plugin reads every bundle's
@@ -884,8 +1072,10 @@ It is the one shortcut for every search the plugin offers. A first list asks wha
 
 | Choice | Second list |
 | --- | --- |
-| **All types** | every Oro definition and every route together |
+| **All types** | every Oro definition, route, bundle and template together |
 | ACL, action group, datagrid, JS module, menu, operation, route, workflow | only that type |
+| **bundle** | every bundle of the project and the vendor directory; the row opens the bundle's class and shows its folder |
+| **template** | every Twig template by the name Twig loads it by: `@OroUI/actions/view.html.twig` |
 | **PHP class** | every class, interface, trait and enum of the project and the vendor directory |
 | **translation** | every translation key with its text |
 | **File (incl. vendor)** | every file of the project, vendor included |
@@ -906,8 +1096,17 @@ and a class added outside the editor appears after the next **Rebuild Index** or
 Management`, and the file and line. Type `users_management` or `User Management`. Choosing a row opens the
 translation file on that line.
 
-PHP classes and translations are not part of **All types**: there are 104,000 and 28,500 of them against 5,500
-definitions and routes, and they would bury the rest. Their lists (4.9 MB and 2.2 MB) are read only when you choose
+**template** lists the `.twig` files of every bundle's `Resources/views/` (and `templates/`) folder as
+`@OroUI/actions/view.html.twig`, and those of the project's `templates/` folder by their path. A template that
+`templates/bundles/` overrides shows twice under the same name, the override first. Layout block themes
+(`@OroShoppingList/layouts/default/.../layout.html.twig`) are in the list: they have such names, and Oro's own
+themes use them. A template added outside the editor joins the list on the next **Rebuild Index**.
+
+On an OroCommerce 7.0 project, **All types** holds about 8,100 rows: 3,900 Oro definitions (2,300 of them JS
+modules), 1,600 routes, 320 bundles and 2,250 templates.
+
+PHP classes and translations are not part of **All types**: there are 104,000 and 28,500 of them against 8,100
+definitions, routes, bundles and templates, and they would bury the rest. Their lists (4.9 MB and 2.2 MB) are read only when you choose
 the type, and read again only after they change.
 
 JS modules are listed by every name they can be imported with: the bundle path of each
@@ -915,7 +1114,7 @@ JS modules are listed by every name they can be imported with: the bundle path o
 `jsmodules.yml` (`oro/datagrid/cell/select-row-cell`). Choosing one opens the `.js` file.
 
 The lists come from the index the language servers build and write to the storage folder (`oro.json`,
-`routes.json`, `classes.json`, `translations.json`). When a list is missing, because the project was never opened
+`routes.json`, `bundles.json`, `templates.json`, `classes.json`, `translations.json`). When a list is missing, because the project was never opened
 with the plugin or no file is open yet, the command builds the index first and shows **Building the index…** in the
 status bar; on a large project that takes about four seconds. See [Rebuild Index](#rebuild-index).
 
@@ -1078,8 +1277,10 @@ command palette as **Quick Open…**. Its `:line` and `@symbol` forms are not in
 - Only the places listed in this guide are followed. A string that is also a service id, a parameter or a route
   keeps that meaning. In Twig and PHP strings a datagrid wins over an operation of the same name, and a workflow
   name, a JS module or a bundle path counts only when nothing else claims the string.
-- Uses in PHP are read from the project's `src/` only, not from vendor bundles. Uses in YAML and Twig cover vendor
-  bundles too.
+- Uses in PHP are read from the project's `src/` and from the `Controller/` folders of every bundle, not from the
+  other PHP files of vendor bundles. Uses in YAML and Twig cover vendor bundles too.
+- The first line of a Twig file stands for the file only where the cursor is on nothing else: on a template name,
+  a function or a translation key of that line, that name keeps its meaning.
 - Uses are searched when you first ask for them: the first "list uses" reads the files once (about half a second
   for a system configuration field on a large project); later requests are immediate.
 - No completion (see [PHP](#php)). Diagnostics come from Intelephense only; the plugin reports no problems in YAML

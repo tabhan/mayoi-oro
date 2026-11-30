@@ -334,7 +334,8 @@ class Index {
 
   templates(name) { return twig.templateFiles(this, name); }
 
-  // Where templates and routes are used: Twig templates and the project's src/ PHP, read on first use.
+  // Where templates and routes are used: Twig templates, the project's src/ PHP and the indexed PHP
+  // files (config and controllers), read on first use.
   async usages() {
     if (this._usages && Date.now() - this._usages.at < 10000) return this._usages;
     const { configFiles } = require("./discover");
@@ -342,6 +343,8 @@ class Index {
     for (const d of this.viewDirs || []) await configFilesAll(d, files);
     await configFilesAll(path.join(this.root, "src"), files);
     for (const d of (platform.usageDirs && platform.usageDirs(this)) || []) await configFilesAll(d, files);
+    // Controllers outside src/ (a bundle's, found through the routing) render templates too.
+    for (const f of this.files.keys()) if (f.endsWith(".php")) files.push(f);
     const list = [];
     let n = 0;
     for (const f of new Set(files)) {

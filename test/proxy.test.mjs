@@ -83,3 +83,13 @@ test("a controller method declaration lists routes from routing files; hover sho
   const h = await c.request("textDocument/hover", c.at(CTRL, "function index", 10));
   assert.match(h.contents.value, /app_home/);
 });
+
+test("#[Template] without a name, and a '@Bundle/Resources/...' string, open their files", { skip: !installed }, async () => {
+  const CART = "src/Controller/Shop/CartController.php";
+  c.open(CART, "php");
+  assert.deepEqual(places(root, await c.request("textDocument/definition", c.at(CART, "#[Template]", 3))), ["templates/shop/cart/show_item.html.twig:1"]);
+  assert.deepEqual(places(root, await c.request("textDocument/definition", c.at(CART, "@AcmeDemoBundle/Resources/config", 3))),
+    ["vendor/acme/demo-bundle/src/Resources/config/services.xml:1"]);
+  const h = await c.request("textDocument/hover", c.at(CART, "#[Template]", 3));
+  assert.match(h.contents.value, /\*\*template\*\* `shop\/cart\/show_item\.html\.twig`/);
+});

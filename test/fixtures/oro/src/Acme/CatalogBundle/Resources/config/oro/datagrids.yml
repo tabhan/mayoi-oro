@@ -1,0 +1,12 @@
+datagrids:
+    acme-catalog-brands-grid:
+        extended_entity_name: Acme\CatalogBundle\Entity\Brand
+        source:
+            type: orm
+            query:
+                select: [brand.id]
+                from:
+                    - { table: Acme\CatalogBundle\Entity\Brand, alias: brand }
+                join:
+                    left:
+                        - { join: Acme\CatalogBundle\Entity\Label, alias: label }

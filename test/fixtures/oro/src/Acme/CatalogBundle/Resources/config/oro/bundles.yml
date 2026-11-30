@@ -1,0 +1,2 @@
+bundles:
+    - { name: Acme\CatalogBundle\AcmeCatalogBundle, priority: 40 }

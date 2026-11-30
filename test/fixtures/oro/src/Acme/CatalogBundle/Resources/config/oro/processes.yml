@@ -1,0 +1,4 @@
+processes:
+    definitions:
+        acme_catalog_brand_sync:
+            entity: Acme\CatalogBundle\Entity\Brand

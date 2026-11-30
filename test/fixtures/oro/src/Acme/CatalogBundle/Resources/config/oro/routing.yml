@@ -1,0 +1,3 @@
+acme_catalog:
+    resource: '@AcmeCatalogBundle/Controller'
+    type: attribute

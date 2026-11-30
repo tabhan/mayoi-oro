@@ -1,0 +1,3 @@
+search:
+    Acme\CatalogBundle\Entity\Brand:
+        alias: acme_catalog_brand

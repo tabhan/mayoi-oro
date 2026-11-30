@@ -1,0 +1,5 @@
+operations:
+    acme_catalog_brand_archive:
+        label: Archive
+        entities:
+            - Acme\CatalogBundle\Entity\Brand

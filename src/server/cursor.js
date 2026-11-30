@@ -175,11 +175,24 @@ function phpTarget(text, pos) {
       return { kind: "methodDeclaration", controller: (ctx.ns ? ctx.ns + "\\" : "") + cls[1] + "::" + fn[1] };
     }
   }
+  // #[Template] / @Template without a name: the template guessed from the action below it.
+  const tpl = /^\s*(#\[|\/?\*+\s*@|@)/.test(line) ? /(?<![\w$'"])Template\b(?!\s*\(\s*(?:template\s*:\s*)?['"]|::)/.exec(line) : null;
+  if (tpl) {
+    const s = tpl.index;
+    const next = /\bfunction\s+&?\s*(\w+)\s*\(/.exec(text.split("\n").slice(pos.line).join("\n"));
+    const cls = /^[^\n*/#]*?\bclass\s+(\w+)/m.exec(text);
+    if (next && cls && pos.character >= s && pos.character <= s + 8) {
+      const ctx = php.imports(text);
+      return { kind: "templateGuess", cls: (ctx.ns ? ctx.ns + "\\" : "") + cls[1], method: next[1] };
+    }
+  }
   const sc = scalarAt(line, pos.character);
   if (!sc || !sc.quoted) return null;
   const s = sc.text.replace(/\\\\/g, "\\");
   const prm = paramAt(sc.text, pos.character - sc.start);
   if (prm) return { kind: "parameter", id: prm };
+  // '@AcmeBundle/Resources/...' (locateResource, file locators): a file of the bundle.
+  if (/^@\w+Bundle\/./.test(s) && (!twig.isTemplateName(s) || /^@\w+Bundle\/Resources\//.test(s))) return { kind: "file", path: s };
   if (twig.isTemplateName(s)) return { kind: "template", name: s };
   const before = line.slice(0, sc.start - 1);
   if (/\bparam\(\s*$/.test(before)) return { kind: "parameter", id: s };

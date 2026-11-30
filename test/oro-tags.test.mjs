@@ -179,14 +179,15 @@ test("manifest: Go to Oro Definition command, shortcut and entry file", () => {
   // The entry file registers the command and loads the Symfony and PHP commands.
   assert.equal(manifest.main, "plugin/oro.ts");
   const src = readFileSync(join(repo, manifest.main), "utf8");
-  assert.match(src, /^import \{ goToClass, goToClassCommand, goToRouteCommand, indexFiles, storageDir \} from "\.\/symfony\.ts";$/m);
+  assert.match(src, /^import \{ goToBundleCommand, goToClass, goToClassCommand, goToRouteCommand, goToTemplateCommand, indexFiles, storageDir \} from "\.\/symfony\.ts";$/m);
   assert.match(src, /commands\.register\(PREFIX \+ "\.goToOroSymbol"/);
   assert.match(src, /"oro\.json"/);
   assert.match(src, /"routes\.json"/);
   assert.match(src, /await openFile\(\)/);
   // The separate searches it replaces are gone.
-  for (const old of ["openFile", "refreshFiles", "goToRoute", "goToClass"]) assert.ok(!manifest.contributes.commands.some((c) => c.id === manifest.name + "." + old));
-  assert.match(src, /\.dispose\(\)/);
+  for (const old of ["openFile", "refreshFiles", "goToRoute", "goToClass", "goToTemplate", "goToBundle"]) assert.ok(!manifest.contributes.commands.some((c) => c.id === manifest.name + "." + old));
+  assert.match(src, /for \(const c of \[openFileCommand, refreshFilesCommand, goToRouteCommand, goToClassCommand, goToTemplateCommand, goToBundleCommand\]\) c\.dispose\(\)/);
+  assert.match(src, /"bundles\.json", "templates\.json"/);
   assert.match(readFileSync(join(repo, "plugin/symfony.ts"), "utf8"), /^import \{ [^}]*\} from "\.\/main\.ts";$/m);
   // Rebuild Index comes from the Symfony commands, on the three-key chord with the semicolon.
   const rebuild = manifest.name + ".rebuildIndex";

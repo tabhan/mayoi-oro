@@ -122,3 +122,27 @@ const trans = require("./translations");
       : target(lang, text, pos, ...rest)),
   });
 }
+
+// ---- Bundles (bundles.js): #[Layout] and the layout folder of a route, public files in PHP,
+// a bundle's class, widget container templates; and the places that configure a class
+// (entities.js), added to the hover and references of class names and declarations.
+{
+  const bundles = require("./bundles"), entities = require("./entities");
+  const prev = Object.assign({}, module.exports);
+  // The hovers of other modules for a class (an API entity, a search entity) get the rest too.
+  const shown = (t) => (t.kind === "api.entity" ? ["API"] : t.kind === "class" && t.search ? ["search", "website search"] : null);
+  Object.assign(module.exports, {
+    indexFile: (...a) => prev.indexFile(...a).concat(entities.indexFile(...a)),
+    target: (lang, text, pos, file, index, base) => prev.target(lang, text, pos, file, index, base)
+      || bundles.target(lang, text, pos, file, index, base),
+    definitions: (...a) => prev.definitions(...a) || bundles.definitions(...a),
+    references: async (...a) => (await prev.references(...a)) || bundles.references(...a),
+    hover: (index, t) => {
+      const v = prev.hover(index, t) || bundles.hover(index, t);
+      const more = v && t && shown(t) ? entities.hover(index, { kind: "class", name: t.name }, shown(t)) : null;
+      return more ? v + "\n\n" + more : v;
+    },
+    hoverMore: (index, t, file) => [entities.hover(index, t), bundles.hoverMore(index, t, file)].filter(Boolean).join("\n\n") || null,
+    referencesMore: async (index, t) => entities.references(index, t) || bundles.referencesMore(index, t),
+  });
+}

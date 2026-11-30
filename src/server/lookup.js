@@ -2,9 +2,10 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { toUri } = require("./text");
+const { toUri, toPath } = require("./text");
 const platform = require("./platform");
 const js = require("./js");
+const twig = require("./twig");
 
 const loc = (file, p) => ({ uri: toUri(file), range: { start: { line: p.line, character: p.character },
   end: { line: p.line, character: p.character + (p.length || 0) } } });
@@ -42,13 +43,41 @@ function jsImport(index, t, file) {
   return { file: m.file, line: e.line, character: e.character, length: e.found ? (t.member || "").length : 0, snippet };
 }
 
+// The template an action without a template name renders (#[Template] / @Template of
+// SensioFrameworkExtraBundle): "@Acme/Blog/show.html.twig" for a bundle's controller, else
+// "blog/show.html.twig"; the newer lower-case name, then the older one. The first that exists.
+function guessed(index, t) {
+  const m = /\\Controller\\(.+?)(?:Controller)?$/.exec(t.cls);
+  if (!m) return null;
+  const file = index.autoload.file(t.cls);
+  const b = file && index.bundles.filter((x) => file.startsWith(x.dir + path.sep)).sort((x, y) => y.dir.length - x.dir.length)[0];
+  const pre = b ? "@" + b.name.replace(/Bundle$/, "") + "/" : "";
+  const snake = (x) => x.replace(/([a-z\d])([A-Z])/g, "$1_$2").toLowerCase();
+  const dir = m[1].split("\\").join("/"), action = t.method.replace(/Action$/, "");
+  const names = [pre + snake(dir) + "/" + snake(action) + ".html.twig", pre + dir + "/" + action + ".html.twig"];
+  return { kind: "template", name: names.find((n) => index.templates(n).length) || names[0] };
+}
+
+// A template file seen from its names: the other files of each name, before it (Twig loads
+// them instead) and after it (it replaces them).
+function sameName(index, t) {
+  return twig.namesOf(index, t.file).map((n) => {
+    const files = index.templates(n.name), i = files.indexOf(t.file);
+    return { name: n.name, before: i < 0 ? [] : files.slice(0, i), after: i < 0 ? files : files.slice(i + 1) };
+  });
+}
+
 // Locations for a target (empty when nothing is known).
 function definitions(index, t, file) {
   if (!t) return [];
   const mine = platform.definitions(index, t, file);
   if (mine) return mine.map((p) => loc(p.file, p));
+  if (t.kind === "templateGuess") t = guessed(index, t) || t;
   const out = [];
   switch (t.kind) {
+    case "templateFile": // an override: the template it replaces; a template: its overrides
+      for (const n of sameName(index, t)) for (const f of n.after.concat(n.before)) out.push(loc(f, { line: 0, character: 0 }));
+      break;
     case "class": { const l = index.autoload.locate(t.name); if (l) out.push(loc(l.file, l)); break; }
     case "service":
       for (const d of index.service(t.id)) out.push(loc(d.file, d));
@@ -119,7 +148,7 @@ function definitions(index, t, file) {
 async function usageRefs(index, t) {
   const u = await index.usages();
   if (t.kind === "route") return u.list.filter((x) => x.type === "route" && x.id === t.id).map((x) => loc(x.file, x));
-  const want = new Set(index.templates(t.name));
+  const want = new Set(t.kind === "templateFile" ? [t.file] : index.templates(t.name));
   if (!want.size) return [];
   const cache = new Map();
   const files = (n) => { if (!cache.has(n)) cache.set(n, index.templates(n)); return cache.get(n); };
@@ -132,14 +161,24 @@ async function referencesOf(index, t) {
   if (!t) return [];
   const mine = await platform.references(index, t);
   if (mine) return mine.map((p) => loc(p.file, p));
-  if (t.kind === "template" || t.kind === "route") return usageRefs(index, t);
-  return references(index, t);
+  if (t.kind === "templateGuess") t = guessed(index, t) || t;
+  const out = t.kind === "template" || t.kind === "route" || t.kind === "templateFile" ? await usageRefs(index, t) : references(index, t);
+  const more = platform.referencesMore ? await platform.referencesMore(index, t) : null;
+  if (!more || !more.length) return out;
+  const seen = new Set(out.map((l) => l.uri + ":" + l.range.start.line + ":" + l.range.start.character));
+  for (const l of more.map((p) => loc(p.file, p))) {
+    const k = l.uri + ":" + l.range.start.line + ":" + l.range.start.character;
+    if (!seen.has(k)) { seen.add(k); out.push(l); }
+  }
+  return out;
 }
 
 // Locations for a definitions request: a target with useReferences lists its references.
+// A template file with no other file of its name goes to the places that use it.
 async function definitionsOf(index, t, file) {
   if (t && t.useReferences) return referencesOf(index, t);
-  return definitions(index, t, file);
+  const out = definitions(index, t, file);
+  return !out.length && t && t.kind === "templateFile" ? referencesOf(index, t) : out;
 }
 
 // Config references of a target: places that use a service or parameter.
@@ -166,10 +205,39 @@ function routeLine(index, d) {
     + (d.controller ? " → `" + d.controller + "`" : "") + " in " + where(index, d);
 }
 
+// Hover text: the platform's own, else the default one with what the platform adds to it
+// (hoverMore). A promise for a template file, whose uses come from the usage scan.
 function hover(index, t, file) {
   if (!t) return null;
   const mine = platform.hover(index, t);
   if (mine) return mine;
+  if (t.kind === "templateGuess") t = guessed(index, t) || t;
+  const more = (v) => {
+    const m = platform.hoverMore ? platform.hoverMore(index, t, file) : null;
+    return v && m ? v + "\n\n" + m : v || m || null;
+  };
+  if (t.kind === "templateFile") return fileHover(index, t).then(more);
+  return more(hoverOf(index, t, file));
+}
+
+// A template file: its names, the files it replaces or that replace it, and who uses it.
+async function fileHover(index, t) {
+  const names = sameName(index, t);
+  if (!names.length) return null;
+  const lines = [];
+  for (const n of names) {
+    lines.push("**template** `" + n.name + "`");
+    for (const f of n.before) lines.push("- overridden by `" + rel(index, f) + "` (used)");
+    for (const f of n.after) lines.push("- overrides `" + rel(index, f) + "`");
+  }
+  const uses = await usageRefs(index, t);
+  if (uses.length) lines.push("", "Used in " + uses.length + (uses.length === 1 ? " place:" : " places:"));
+  for (const u of uses.slice(0, 12)) lines.push("- `" + rel(index, toPath(u.uri)) + ":" + (u.range.start.line + 1) + "`");
+  if (uses.length > 12) lines.push("- … (Find References lists all)");
+  return lines.join("\n");
+}
+
+function hoverOf(index, t, file) {
   const lines = [];
   if (t.kind === "jsModule") {
     const m = jsModule(index, t, file);
