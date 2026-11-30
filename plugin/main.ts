@@ -2,6 +2,7 @@
 // files including the Composer vendor directory, which Mayoi's Quick Open
 // leaves out when Git ignores it.
 import { commands, events, process, settings, storage, window, workspace } from "mayoi";
+import { PREFIX } from "./id.mjs";
 import { LIST_SCRIPT, classItems, classLine, fileItems, parseList, remember, vendorDir } from "./files.mjs";
 
 const RECENT = "recentFiles";
@@ -12,7 +13,7 @@ async function load(root: string) {
   let composer = "";
   try { composer = await workspace.readFile("composer.json"); } catch (e) { /* none */ }
   const vendor = vendorDir(composer);
-  const r = await process.run("sh", ["-c", LIST_SCRIPT, "tabhan-php", vendor], { timeout: 120000 });
+  const r = await process.run("sh", ["-c", LIST_SCRIPT, PREFIX, vendor], { timeout: 120000 });
   if (r.code !== 0 && !r.stdout) throw new Error(r.stderr || "listing files failed");
   cache = { root, paths: parseList(r.stdout, settings.get<string[]>("openFileExcludes") || []), vendor, at: Date.now() };
 }
@@ -45,7 +46,7 @@ events.on("editor.open", async (e) => {
   if (rel) storage.set(RECENT, remember(recent(), rel), { folder: true });
 });
 
-commands.register("tabhan-php.openFile", async () => {
+commands.register(PREFIX + ".openFile", async () => {
   try {
     const c = await files();
     const it = await window.pick(fileItems(c.paths, recent()), { placeholder: "Open a file, vendor included" });
@@ -55,7 +56,7 @@ commands.register("tabhan-php.openFile", async () => {
   }
 });
 
-commands.register("tabhan-php.openClass", async () => {
+commands.register(PREFIX + ".openClass", async () => {
   try {
     const c = await files();
     const it = await window.pick(classItems(c.paths, c.vendor, recent()), { placeholder: "Open a PHP class" });
@@ -68,7 +69,7 @@ commands.register("tabhan-php.openClass", async () => {
   }
 });
 
-commands.register("tabhan-php.refreshFiles", async () => {
+commands.register(PREFIX + ".refreshFiles", async () => {
   const root = await workspace.root();
   if (root) await window.progress("Listing files", () => load(root));
 });

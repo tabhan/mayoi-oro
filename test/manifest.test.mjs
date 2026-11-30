@@ -47,5 +47,5 @@ test("commands and shortcuts use the plugin's prefix; main exists", () => {
   const ids = new Set(manifest.contributes.commands.map((c) => c.id));
   for (const k of manifest.contributes.keybindings) assert.ok(ids.has(k.command), k.command);
   assert.deepEqual(manifest.contributes.keybindings.map((k) => k.mac), ["cmd+alt+p", "cmd+alt+t"]);
-  assert.ok(readFileSync(join(repo, manifest.main), "utf8").includes("tabhan-php.openFile"));
+  assert.match(readFileSync(join(repo, "plugin/id.mjs"), "utf8"), new RegExp(`PREFIX = "${manifest.name}"`));
 });
