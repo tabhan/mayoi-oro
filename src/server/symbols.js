@@ -80,13 +80,26 @@ function write(index, dir, state) {
   return writeFile(dir, "oro.json", JSON.stringify(list(index)), state);
 }
 
+// translations.items.json: translations.json as the picker's items, [{label: key, description:
+// "[locale domain] text", detail: "file:line"}]. The plugin shows them as they are: making tens of
+// thousands of items is slow in its interpreted JavaScript.
+function translationItems(data) {
+  const out = [];
+  for (const [file, locale, domain, keys] of data) {
+    for (const [key, line, value] of keys) out.push({ label: key, description: "[" + locale + " " + domain + "] " + value, detail: file + ":" + (line + 1) });
+  }
+  return out;
+}
+
 // After each index build in a running server (platform.afterIndex): writes oro.json and
 // translations.json (read only when that type is searched) to the storage folder when their
 // content changed.
 function afterIndex(index, dir) {
   if (!index._oroSymbols) index._oroSymbols = {};
   try { write(index, dir, index._oroSymbols); } catch (e) { index.log("cannot write oro.json: " + e.message); }
-  try { writeFile(dir, "translations.json", JSON.stringify(translations.list(index)), index._oroSymbols); } catch (e) { index.log("cannot write translations.json: " + e.message); }
+  let tr = null;
+  try { tr = translations.list(index); writeFile(dir, "translations.json", JSON.stringify(tr), index._oroSymbols); } catch (e) { index.log("cannot write translations.json: " + e.message); }
+  try { if (tr) writeFile(dir, "translations.items.json", JSON.stringify(translationItems(tr)), index._oroSymbols); } catch (e) { index.log("cannot write translations.items.json: " + e.message); }
 }
 
-module.exports = { list, write, afterIndex, KINDS };
+module.exports = { list, write, afterIndex, translationItems, KINDS };
