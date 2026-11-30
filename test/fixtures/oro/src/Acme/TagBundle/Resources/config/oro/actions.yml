@@ -1,0 +1,23 @@
+operations:
+    acme_tag_op:
+        label: Tag
+        preconditions:
+            '@and':
+                - '@acme_equal': [$a, $b]
+                - '@acme_both': $a
+        actions:
+            - '@acme_call':
+                method: run
+            - '@acme_both': ~
+            - '@acme_tree':
+                conditions: { '@acme_eq': [$a, 1] }
+                actions:
+                    - '@acme_invoke': { conditions: { '@acme_both': $b }, method: stop }
+            - '@acme_missing': ~
+
+action_groups:
+    acme_tag_group:
+        conditions:
+            '@acme_missing': $a
+        actions:
+            - "@acme_call": { method: go }

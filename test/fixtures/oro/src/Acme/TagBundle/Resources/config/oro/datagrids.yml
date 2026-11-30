@@ -1,0 +1,35 @@
+datagrids:
+    acme-tag-grid:
+        source:
+            type: acme_source
+        columns:
+            name:
+                type: acme_prop
+                frontend_type: html
+            label: { type: acme_prop, label: Label }
+            plain:
+                type: acme_unknown
+        properties:
+            id: ~
+            link:
+                type: acme_prop
+        filters:
+            columns:
+                name:
+                    type: acme_string
+                label: { type: 'acme_string', data_name: label }
+        actions:
+            view:
+                type: acme_nav
+        mass_actions:
+            drop:
+                type: acme_mass
+        options:
+            type: acme_prop
+
+    acme-tag-search-grid:
+        source: { type: search }
+        filters:
+            columns:
+                name:
+                    type: acme_string
