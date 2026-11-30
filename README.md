@@ -78,7 +78,7 @@ changed. Mayoi tells the server when files change while you edit.
 To see when indexing has finished, open **Plugins → Show Plugin Log** and look for
 `Indexer: Indexing finished. N of N files indexed in X s.` Mayoi has no progress display for language servers.
 
-Measured on an OroCommerce 6 project (about 1 GB `vendor/`, Linux): the first index took about 1 min 45 s, with a
+Measured on an OroCommerce 7.0 project (about 1 GB `vendor/`, Linux): the first index took about 1 min 45 s, with a
 peak of about 3 GB of memory for the Intelephense process and a 160 MB cache. Later starts are ready in about 10 s.
 
 To force a full reindex, delete `.mayoi/tabhan-php` in the project (on the SSH host for a remote folder), then
