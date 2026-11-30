@@ -1,0 +1,7 @@
+{% extends 'base.html.twig' %}
+{% block body %}
+    <a href="{{ path('app_home') }}">{{ greet('x')|shout }}</a>
+    {% include '@AcmeDemo/mail.html.twig' %}
+    {% include '@!AcmeDemo/mail.html.twig' %}
+    {% if 3 is odd_number %}{{ missing_fn() }}{% endif %}
+{% endblock %}

@@ -29,7 +29,11 @@ Symfony features, so users install this plugin alone, never together with tabhan
   auto-loaded bundle routing, e.g. Oro's Resources/config/oro/routing.yml, belongs to that platform's fork); route-name strings → route;
   routing key → controller; controller method → config routes; hover; Go to Route ⌘⌥R (plugin/symfony.ts reads
   routes.json the servers write to the storage folder). Twig path() waits for Twig support.
-- Later: Twig, console commands. No yaml schema validation for now.
+- Twig (decided 2026-11-30): server `tabhan-symfony.twig` for language `twig` (Chroma's Twig lexer covers
+  `*.twig`); template-name resolution incl. overrides/@!/legacy/twig paths; extension functions/filters/tests from
+  dirs whose name contains "twig"; usages (references) read lazily from view dirs + src PHP; Toggle Twig Comment
+  ⌘⌥/ in plugin/symfony.ts (plugins can only set lineComment; Twig has none).
+- Later: console commands. No yaml schema validation for now.
 - Generic Symfony only: nothing specific to any product or platform built on Symfony, in code or docs.
 
 ## README

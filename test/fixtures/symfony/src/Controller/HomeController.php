@@ -17,5 +17,6 @@ class HomeController
 
     public function legacy(): void
     {
+        $this->render('home/index.html.twig');
     }
 }

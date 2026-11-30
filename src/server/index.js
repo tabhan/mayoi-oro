@@ -9,6 +9,7 @@ const xml = require("./xml");
 const phpconfig = require("./phpconfig");
 const php = require("./php");
 const routes = require("./routes");
+const twig = require("./twig");
 
 const MAX_SIZE = 2 * 1024 * 1024; // larger config files are not service files worth parsing
 
@@ -37,7 +38,8 @@ function parserFor(file) {
     return (t) => {
       const r = routes.phpRoutes(t);
       const a = routes.attributeRoutes(t);
-      return merge(phpconfig.isConfig(t) ? phpconfig.parse(t) : null, { routes: r.routes.concat(a.routes), imports: r.imports });
+      return merge(phpconfig.isConfig(t) ? phpconfig.parse(t) : null,
+        { routes: r.routes.concat(a.routes, twig.extensions(t)), imports: r.imports });
     };
   }
   return null;
@@ -66,7 +68,16 @@ class Index {
     this.autoload = new Autoload(this.root);
     const d = await discover(this.root, this.autoload);
     this.bundles = d.bundles;
+    this.viewDirs = d.viewDirs;
+    this.twigPaths = twig.twigPaths(this.root, d.files);
     for (const dir of d.configDirs) this.dirs.set(dir, this._mtime(dir));
+    // Twig extensions: the PHP files of Twig folders.
+    const { configFiles } = require("./discover");
+    const tdirs = [];
+    const outer = d.twigDirs.slice().sort().filter((x, i, all) => !all.slice(0, i).some((p) => x.startsWith(p + path.sep)));
+    for (const dir of outer) await configFiles(dir, d.files, 6, tdirs);
+    d.files = [...new Set(d.files)];
+    for (const x of tdirs) this.dirs.set(x, this._mtime(x));
     await this._load(d.files);
     this._rebuild();
     await this._loadRouting();
@@ -116,6 +127,7 @@ class Index {
 
   // Text of an open document replaces the file's.
   setOpen(file, text) {
+    if (/\.(twig|php)$/.test(file)) this._usages = null; // read the template and PHP usages again
     const p = parserFor(file);
     if (text === null) this.open.delete(file); else this.open.set(file, text);
     if (!p || !this.ready) return;
@@ -173,12 +185,14 @@ class Index {
     this.routes = new Map();
     this.routesByController = new Map();
     this.routeImports = [];
+    this.twig = { twigFunction: new Map(), twigFilter: new Map(), twigTest: new Map() };
     const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
     const attr = [];
     for (const [file, info] of this.files) {
       for (const d of info.defs) {
         const e = Object.assign({ file }, d);
-        if (d.type === "route") {
+        if (this.twig[d.type]) push(this.twig[d.type], d.id, e);
+        else if (d.type === "route") {
           if (d.attribute) attr.push(e); else push(this.routes, d.id, e);
         } else if (d.type === "routeImport") this.routeImports.push(e);
         else if (d.type === "service") {
@@ -286,6 +300,29 @@ class Index {
 
   route(id) { return this.routes.get(id) || []; }
 
+  templates(name) { return twig.templateFiles(this, name); }
+
+  // Where templates and routes are used: Twig templates and the project's src/ PHP, read on first use.
+  async usages() {
+    if (this._usages && Date.now() - this._usages.at < 10000) return this._usages;
+    const { configFiles } = require("./discover");
+    const files = [];
+    for (const d of this.viewDirs || []) await configFilesAll(d, files);
+    await configFilesAll(path.join(this.root, "src"), files);
+    const list = [];
+    let n = 0;
+    for (const f of files) {
+      if (!/\.(twig|php)$/.test(f)) continue;
+      const text = this.open.get(f) || await fs.promises.readFile(f, "utf8").catch(() => "");
+      if (f.endsWith(".php") && !/\.twig['"]/.test(text)) continue;
+      for (const u of twig.usages(text, f.endsWith(".twig"))) list.push(Object.assign({ file: f }, u));
+      if (++n % 200 === 0) await new Promise((r) => setImmediate(r));
+    }
+    void configFiles;
+    this._usages = { at: Date.now(), list };
+    return this._usages;
+  }
+
   // Routes a controller method serves: "Class::method".
   routesOf(controller) { return this.routesByController.get(controller.replace(/^\\/, "")) || []; }
 
@@ -365,6 +402,19 @@ function expandBraces(s) {
 function globRe(g) {
   const src = g.replace(/[.+^$()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\u0000/g, ".*");
   return new RegExp("^" + src + "(/.*)?$");
+}
+
+// Every .twig and .php file under dir.
+async function configFilesAll(dir, out, depth) {
+  depth = depth === undefined ? 12 : depth;
+  if (depth < 0) return;
+  let ents;
+  try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
+  for (const e of ents) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory() && !/^(\.|node_modules$)/.test(e.name)) await configFilesAll(p, out, depth - 1);
+    else if (/\.(twig|php)$/.test(e.name)) out.push(p);
+  }
 }
 
 async function discoverDir(dir, files, dirs) {

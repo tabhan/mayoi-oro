@@ -269,3 +269,37 @@ test("controller values: plain service ids, escaped YAML strings, PHP ->controll
   const ph = "$routes->add('a', '/a')->controller('App\\\\Inv');";
   assert.deepEqual(phpTarget(ph, { line: 0, character: ph.indexOf("Inv") }).name, "__invoke");
 });
+
+test("twig: templates, overrides, routes, functions, filters and tests", async () => {
+  const tw = new Client(runServerResolver("tabhan-symfony.twig", root), root);
+  try {
+    await tw.initialize();
+    const T = "templates/home/index.html.twig";
+    tw.open(T, "twig");
+    const d = async (needle, off, n) => places(root, await tw.request("textDocument/definition", tw.at(T, needle, off, n)));
+    assert.deepEqual(await d("base.html.twig", 2), ["templates/base.html.twig:1"]);
+    assert.deepEqual(await d("@AcmeDemo/mail", 3), ["templates/bundles/AcmeDemoBundle/mail.html.twig:1",
+      "vendor/acme/demo-bundle/src/Resources/views/mail.html.twig:1"]);
+    assert.deepEqual(await d("@!AcmeDemo/mail", 3), ["vendor/acme/demo-bundle/src/Resources/views/mail.html.twig:1"]);
+    assert.deepEqual(await d("app_home", 2), ["src/Controller/HomeController.php:9"]);
+    assert.deepEqual(await d("greet", 2), ["src/Twig/AppExtension.php:27"]);
+    assert.deepEqual(await d("shout", 2), ["src/Twig/AppExtension.php:32"]);
+    assert.deepEqual(await d("odd_number", 2), ["src/Twig/AppExtension.php:24"]);
+    assert.deepEqual(await d("missing_fn", 2), []);
+    const h = await tw.request("textDocument/hover", tw.at(T, "@AcmeDemo/mail", 3));
+    assert.match(h.contents.value, /templates\/bundles\/AcmeDemoBundle\/mail\.html\.twig.*used/);
+    // Who uses base.html.twig and index.html.twig.
+    const refs = places(root, await tw.request("textDocument/references", { ...tw.at(T, "base.html.twig", 2), context: { includeDeclaration: true } }));
+    assert.deepEqual(refs, ["templates/home/index.html.twig:1"]);
+    writeFileSync(join(root, "templates/other.html.twig"), "{% extends 'home/index.html.twig' %}\n");
+    tw.open("templates/other.html.twig", "twig");
+    const r2 = places(root, await tw.request("textDocument/references", { ...tw.at("templates/other.html.twig", "home/index", 2), context: {} })).sort();
+    assert.deepEqual(r2, ["src/Controller/HomeController.php:20", "templates/other.html.twig:1"]);
+  } finally { tw.kill(); }
+});
+
+test("yaml and php: template names open the template", async () => {
+  const { phpTarget } = require("../src/server/cursor.js");
+  const l = "$this->render('home/index.html.twig');";
+  assert.deepEqual(phpTarget(l, { line: 0, character: l.indexOf("home") }), { kind: "template", name: "home/index.html.twig" });
+});

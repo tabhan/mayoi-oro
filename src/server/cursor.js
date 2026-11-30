@@ -6,6 +6,7 @@
 const yaml = require("./yaml");
 const xml = require("./xml");
 const php = require("./php");
+const twig = require("./twig");
 const { lineStarts, offsetAt } = require("./text");
 
 // The scalar around col in a line: {text, start, quoted}.
@@ -63,6 +64,7 @@ function yamlTarget(text, pos) {
   const s = sc.quoted && line[sc.start - 1] === '"' ? sc.text.replace(/\\\\/g, "\\") : sc.text;
   const prm = paramAt(s, pos.character - sc.start);
   if (prm) return { kind: "parameter", id: prm };
+  if (twig.isTemplateName(s)) return { kind: "template", name: s };
   const before = line.slice(0, sc.start);
   if (/!service\s+$/.test(before)) return { kind: "service", id: s };
   if (/^@[?!=]?[^@]/.test(s)) return { kind: "service", id: s.replace(/^@[?!=]?/, "") };
@@ -134,6 +136,7 @@ function xmlTarget(text, pos) {
   const t = a.tag, k = a.attr, v = a.value;
   const p = paramAt(v, off - t.attrs[k].offset);
   if (p) return { kind: "parameter", id: p };
+  if (twig.isTemplateName(v)) return { kind: "template", name: v };
   if (t.name === "service" && k === "id") return php.isClassName(v) ? classify(v) : { kind: "serviceClass", id: v };
   if (["class", "namespace"].includes(k) && php.isClassName(v)) return classify(v);
   if (t.name === "parameter" && k === "key") return { kind: "parameter", id: v };
@@ -176,6 +179,7 @@ function phpTarget(text, pos) {
   const s = sc.text.replace(/\\\\/g, "\\");
   const prm = paramAt(sc.text, pos.character - sc.start);
   if (prm) return { kind: "parameter", id: prm };
+  if (twig.isTemplateName(s)) return { kind: "template", name: s };
   const before = line.slice(0, sc.start - 1);
   if (/\bparam\(\s*$/.test(before)) return { kind: "parameter", id: s };
   if (/(?:\b|->)(generateUrl|redirectToRoute|generate|path|url)\(\s*$/.test(before)) return { kind: "route", id: s };
@@ -184,4 +188,6 @@ function phpTarget(text, pos) {
   return { kind: "maybeService", id: s };
 }
 
-module.exports = { controllerTarget, yamlTarget, xmlTarget, phpTarget, scalarAt, paramAt };
+const twigTarget = twig.twigTarget;
+
+module.exports = { twigTarget, controllerTarget, yamlTarget, xmlTarget, phpTarget, scalarAt, paramAt };

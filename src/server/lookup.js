@@ -31,6 +31,15 @@ function definitions(index, t, file) {
       if (!out.length) for (const d of index.route(t.id)) out.push(loc(d.file, d));
       break;
     case "route": for (const d of index.route(t.id)) out.push(loc(d.file, d)); break;
+    case "template": for (const f of index.templates(t.name)) out.push(loc(f, { line: 0, character: 0 })); break;
+    case "twigFunction":
+    case "twigFilter":
+    case "twigTest":
+      for (const d of index.twig[t.kind].get(t.id) || []) {
+        const l = d.cls && d.method ? index.autoload.locateMethod(d.cls, d.method) : null;
+        out.push(l ? loc(l.file, l) : loc(d.file, d));
+      }
+      break;
     case "routeKey": // a route's name in a routing file: its controller
       for (const d of index.route(t.id)) {
         if (d.file !== file || !d.controller) continue;
@@ -68,6 +77,17 @@ function definitions(index, t, file) {
   return out;
 }
 
+// Places that use a template or route, from templates and src/ PHP.
+async function usageRefs(index, t) {
+  const u = await index.usages();
+  if (t.kind === "route") return u.list.filter((x) => x.type === "route" && x.id === t.id).map((x) => loc(x.file, x));
+  const want = new Set(index.templates(t.name));
+  if (!want.size) return [];
+  const cache = new Map();
+  const files = (n) => { if (!cache.has(n)) cache.set(n, index.templates(n)); return cache.get(n); };
+  return u.list.filter((x) => x.type === "template" && files(x.id).some((f) => want.has(f))).map((x) => loc(x.file, x));
+}
+
 // Config references of a target: places that use a service or parameter.
 function references(index, t) {
   if (!t) return [];
@@ -95,6 +115,20 @@ function routeLine(index, d) {
 function hover(index, t) {
   if (!t) return null;
   const lines = [];
+  if (t.kind === "template") {
+    const files = index.templates(t.name);
+    if (!files.length) return "**template** `" + t.name + "` (not found)";
+    lines.push("**template** `" + t.name + "`");
+    files.forEach((f, i) => lines.push("- `" + rel(index, f) + "`" + (i === 0 && files.length > 1 ? " (used)" : "")));
+    return lines.join("\n");
+  }
+  if (index.twig && index.twig[t.kind]) {
+    const defs = index.twig[t.kind].get(t.id) || [];
+    if (!defs.length) return null;
+    lines.push("**Twig " + t.kind.slice(4).toLowerCase() + "** `" + t.id + "`");
+    for (const d of defs) lines.push("- " + (d.cls && d.method ? "`" + d.cls + "::" + d.method + "()`" : d.func ? "`" + d.func + "()`" : "") + " in " + where(index, d));
+    return lines.join("\n");
+  }
   if (t.kind === "maybeService" && !index.service(t.id).length && !index.param(t.id).length && index.route(t.id).length) t = { kind: "route", id: t.id };
   if (t.kind === "route" || t.kind === "routeKey") {
     const defs = index.route(t.id);
@@ -137,4 +171,4 @@ function hover(index, t) {
   return lines.join("\n");
 }
 
-module.exports = { definitions, references, hover, loc };
+module.exports = { definitions, references, usageRefs, hover, loc };

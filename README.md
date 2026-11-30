@@ -71,6 +71,27 @@ Routes added by loaders that run code (custom loader types, routes built in PHP,
 routing files) are not known. Twig's `path()` is
 not covered yet.
 
+### Twig
+
+Mayoi highlights `.twig` files already. The plugin adds a language server for them, and Twig lookups in the other
+files:
+
+- **Go to Definition** on a template name (any string ending in `.twig`, in templates, PHP, YAML and XML) opens the
+  template. `@Acme/...` looks in `templates/bundles/AcmeBundle/` (an override, listed first, as Twig uses it) and
+  in the bundle's `Resources/views/` or `templates/`; `@!Acme/...` skips overrides; `AcmeBundle:Dir:file.html.twig`
+  and the `paths` of the Twig config are understood; other names are under `templates/`.
+- In templates, Go to Definition on a function (`foo()`), filter (`|bar`) or test (`is baz`) opens the PHP method
+  that implements it, found in the Twig extensions (`new TwigFunction|TwigFilter|TwigTest(...)` and
+  `#[AsTwigFunction]`-style attributes) of the folders named like `Twig` in `src/` and the vendor directory. On
+  `path('...')` / `url('...')` it opens the route.
+- **Find References** on a template name lists the templates and the `src/` PHP files that use that template; on a
+  route name in `path()` / `url()`, the templates that link to it.
+- Hover shows the files a template name loads, and the method behind a function, filter or test.
+- **Toggle Twig Comment** (⌘⌥/, Ctrl+Alt+/) wraps the selected lines in `{# #}`, or unwraps them. Mayoi's own Toggle
+  Line Comment (⌘/) has no Twig comment.
+
+Not covered yet: blocks and macros, variables, and functions defined by Twig itself in its parser (`block`, `parent`).
+
 #### How services are found
 
 Everything is read statically from the files; `bin/console` is never run, so it works without a working PHP

@@ -52,7 +52,7 @@ function startIndex(rootUri, rootPath) {
   index.build().catch((e) => log("index failed: " + (e && e.stack || e)));
 }
 
-const targetOf = { yaml: cursor.yamlTarget, xml: cursor.xmlTarget, php: cursor.phpTarget }[mode];
+const targetOf = { yaml: cursor.yamlTarget, xml: cursor.xmlTarget, php: cursor.phpTarget, twig: cursor.twigTarget }[mode];
 
 async function target(params) {
   const text = docs.get(params.textDocument.uri);
@@ -89,6 +89,10 @@ async function handle(m) {
     }
     case "textDocument/references": {
       const { t } = await target(m.params);
+      if (t && (t.kind === "template" || t.kind === "route")) {
+        const defs = t.kind === "route" ? lookup.definitions(index, t) : [];
+        return defs.concat(await lookup.usageRefs(index, t));
+      }
       return lookup.references(index, t);
     }
     case "textDocument/hover": {
@@ -157,7 +161,7 @@ function proxy() {
       }, forward);
     }
     if (m.method === "textDocument/hover" || m.method === "textDocument/references") {
-      return target(m.params).then(({ t }) => {
+      return target(m.params).then(async ({ t }) => {
         try {
         if (!t || t.kind === "maybeService" && !index.service(t.id).length && !index.param(t.id).length && !index.route(t.id).length) return forward();
         if (m.method === "textDocument/hover") {
@@ -173,7 +177,7 @@ function proxy() {
             return { id: m.id, result: Object.assign({}, res, { contents: { kind: "markdown", value: prev + "\n\n---\n\n" + v } }) };
           });
         } else {
-          const extra = lookup.references(index, t);
+          const extra = t.kind === "template" || t.kind === "route" ? await lookup.usageRefs(index, t) : lookup.references(index, t);
           if (!extra.length) return forward();
           waiting.set(key(m.id), (r) => ({ id: m.id, result: (r.result || []).concat(extra) }));
         }

@@ -15,7 +15,7 @@ async function readdir(dir) {
 
 // Walks dir for *Bundle.php files: [{name, class?, dir, file}]. seen holds
 // the real paths already walked, so symlink loops and links into vendor are walked once.
-async function findBundles(dir, depth, out, seen) {
+async function findBundles(dir, depth, out, seen, twigDirs) {
   if (depth < 0) return out;
   seen = seen || new Set();
   let real;
@@ -29,10 +29,11 @@ async function findBundles(dir, depth, out, seen) {
       out.push({ name: e.name.slice(0, -4), dir, file: path.join(dir, e.name) });
     } else if ((e.isDirectory() || e.isSymbolicLink()) && !SKIP.has(e.name) && !e.name.startsWith(".")) {
       if (e.name === "Resources" || e.name === "config") continue;
+      if (twigDirs && /twig/i.test(e.name)) twigDirs.push(path.join(dir, e.name)); // Twig extensions, and maybe bundles
       subs.push(path.join(dir, e.name));
     }
   }
-  await Promise.all(subs.map((s) => findBundles(s, depth - 1, out, seen)));
+  await Promise.all(subs.map((s) => findBundles(s, depth - 1, out, seen, twigDirs)));
   return out;
 }
 
@@ -60,8 +61,8 @@ function bundlesPhp(root) {
 async function discover(root, autoload) {
   const bundles = [];
   const roots = [path.join(root, "src"), autoload.vendor];
-  const walked = new Set();
-  for (const r of roots) await findBundles(r, 9, bundles, walked);
+  const walked = new Set(), twigDirs = [];
+  for (const r of roots) await findBundles(r, 9, bundles, walked, twigDirs);
   const seen = new Set(bundles.map((b) => b.file));
   for (const cls of bundlesPhp(root)) {
     const f = autoload.file(cls);
@@ -82,7 +83,14 @@ async function discover(root, autoload) {
   const configDirs = [...real.values()];
   const files = [], allDirs = [];
   await Promise.all(configDirs.map((d) => configFiles(d, files, 6, allDirs)));
-  return { bundles, configDirs: [...new Set(allDirs)], files: [...new Set(files)] };
+  // Templates: the project's templates/ (and Symfony 3's app/Resources/views) and each bundle's views.
+  const viewDirs = [path.join(root, "templates"), path.join(root, "app/Resources/views")];
+  for (const b of bundles) {
+    viewDirs.push(path.join(b.dir, "Resources/views"), path.join(b.dir, "templates"));
+    if (path.basename(b.dir) === "src") viewDirs.push(path.join(path.dirname(b.dir), "templates"));
+  }
+  return { bundles, configDirs: [...new Set(allDirs)], files: [...new Set(files)], twigDirs,
+    viewDirs: [...new Set(viewDirs)].filter((d) => fs.existsSync(d)) };
 }
 
 module.exports = { discover, findBundles, bundlesPhp, configFiles };

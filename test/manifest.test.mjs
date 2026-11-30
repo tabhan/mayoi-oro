@@ -15,7 +15,7 @@ test("manifest declares the php, yaml and xml servers with resolve", () => {
   assert.equal(manifest.name, "tabhan-symfony");
   const servers = manifest.contributes.languageServers;
   assert.deepEqual(servers.map((s) => [s.id, s.languages]),
-    [["tabhan-symfony.php", ["php"]], ["tabhan-symfony.yaml", ["yaml"]], ["tabhan-symfony.xml", ["xml"]]]);
+    [["tabhan-symfony.php", ["php"]], ["tabhan-symfony.yaml", ["yaml"]], ["tabhan-symfony.xml", ["xml"]], ["tabhan-symfony.twig", ["twig"]]]);
   assert.equal(servers[0].install, "npm install -g intelephense");
   for (const s of servers) {
     assert.ok(s.id.startsWith("tabhan-symfony."));
@@ -53,6 +53,6 @@ test("commands and shortcuts use the plugin's prefix; main exists", () => {
   for (const c of manifest.contributes.commands) assert.ok(c.id.startsWith(manifest.name + "."), c.id);
   const ids = new Set(manifest.contributes.commands.map((c) => c.id));
   for (const k of manifest.contributes.keybindings) assert.ok(ids.has(k.command), k.command);
-  assert.deepEqual(manifest.contributes.keybindings.map((k) => k.mac), ["cmd+alt+p", "cmd+alt+r"]);
+  assert.deepEqual(manifest.contributes.keybindings.map((k) => k.mac), ["cmd+alt+p", "cmd+alt+r", "cmd+alt+/"]);
   assert.match(readFileSync(join(repo, "plugin/id.mjs"), "utf8"), new RegExp(`PREFIX = "${manifest.name}"`));
 });
