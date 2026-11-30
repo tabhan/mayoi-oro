@@ -23,7 +23,11 @@ Symfony features, so users install this plugin alone, never together with tabhan
   those under bundle config dirs and the project's `config/`.
 - Open File (incl. vendor) ⌘⌥P comes from tabhan-php (`plugin/`); here only
   `plugin/id.mjs` (PREFIX) and the ids in plugin.json differ.
-- Later: Twig, routes, console commands. No yaml schema validation for now.
+- Routes (decided 2026-11-30): static index of YAML/XML/PHP routing files and #[Route]/@Route on controllers
+  (bundle Controller/ dirs, src/**/Controller, imported dirs) with import/class prefixes; route-name strings → route;
+  routing key → controller; controller method → config routes; hover; Go to Route ⌘⌥R (plugin/symfony.ts reads
+  routes.json the servers write to the storage folder). Twig path() waits for Twig support.
+- Later: Twig, console commands. No yaml schema validation for now.
 - Generic Symfony only: nothing specific to any product or platform built on Symfony, in code or docs.
 
 ## README

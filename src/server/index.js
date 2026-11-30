@@ -8,6 +8,7 @@ const yaml = require("./yaml");
 const xml = require("./xml");
 const phpconfig = require("./phpconfig");
 const php = require("./php");
+const routes = require("./routes");
 
 const MAX_SIZE = 2 * 1024 * 1024; // larger config files are not service files worth parsing
 
@@ -15,10 +16,30 @@ function safe(p, text, log, file) {
   try { return p(text); } catch (e) { log("cannot parse " + file + ": " + e.message); return null; }
 }
 
+// Joins {defs, refs} and {routes, imports} results into {defs, refs}.
+function merge(a, b) {
+  const out = { defs: a ? a.defs.slice() : [], refs: a ? a.refs : [] };
+  if (b) out.defs.push(...b.routes, ...b.imports);
+  return a || (b && (b.routes.length || b.imports.length)) ? out : null;
+}
+
+const ROUTING_YAML = /^[^\s#][^\n]*:[^\n]*\n(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]+(path|resource)\s*:/m;
+
 function parserFor(file) {
-  if (/\.ya?ml$/.test(file)) return (t) => (/^\s*(services|parameters)\s*:/m.test(t) ? yaml.parse(t) : null);
-  if (/\.xml$/.test(file)) return (t) => (/<(service|parameter|prototype)\b/.test(t) ? xml.parse(t) : null);
-  if (/\.php$/.test(file)) return (t) => (phpconfig.isConfig(t) ? phpconfig.parse(t) : null);
+  if (/\.ya?ml$/.test(file)) {
+    return (t) => merge(/^\s*(services|parameters)\s*:/m.test(t) ? yaml.parse(t) : null,
+      ROUTING_YAML.test(t) ? routes.yamlRoutes(t, file) : null);
+  }
+  if (/\.xml$/.test(file)) {
+    return (t) => merge(/<(service|parameter|prototype)\b/.test(t) ? xml.parse(t) : null, /<routes\b/.test(t) ? routes.xmlRoutes(t) : null);
+  }
+  if (/\.php$/.test(file)) {
+    return (t) => {
+      const r = routes.phpRoutes(t);
+      const a = routes.attributeRoutes(t);
+      return merge(phpconfig.isConfig(t) ? phpconfig.parse(t) : null, { routes: r.routes.concat(a.routes), imports: r.imports });
+    };
+  }
   return null;
 }
 
@@ -48,9 +69,20 @@ class Index {
     for (const dir of d.configDirs) this.dirs.set(dir, this._mtime(dir));
     await this._load(d.files);
     this._rebuild();
+    // Controllers: those of bundles and src/, and the folders routing files import.
+    const ctrl = d.controllerDirs.concat(this.routeImports.map((i) => this._importDir(i)).filter(Boolean));
+    const files = [], dirs = [];
+    const { configFiles } = require("./discover");
+    for (const dir of new Set(ctrl)) {
+      if (this.dirs.has(dir) || !fs.existsSync(dir)) continue;
+      await configFiles(dir, files, 6, dirs);
+    }
+    for (const x of dirs) this.dirs.set(x, this._mtime(x));
+    await this._load(files.filter((f) => f.endsWith(".php") && !this.files.has(f)));
+    this._rebuild();
     this.checked = Date.now();
     this.log("indexed " + this.files.size + " config files, " + this.services.size + " services, " + this.bundles.length
-      + " bundles in " + (Date.now() - t) + " ms");
+      + " bundles, " + this.routes.size + " routes in " + (Date.now() - t) + " ms");
   }
 
   _mtime(p) { try { return fs.statSync(p).mtimeMs; } catch (e) { return -1; } }
@@ -129,11 +161,18 @@ class Index {
     this.prototypes = [];
     this.serviceRefs = new Map();
     this.paramRefs = new Map();
+    this.routes = new Map();
+    this.routesByController = new Map();
+    this.routeImports = [];
     const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+    const attr = [];
     for (const [file, info] of this.files) {
       for (const d of info.defs) {
         const e = Object.assign({ file }, d);
-        if (d.type === "service") {
+        if (d.type === "route") {
+          if (d.attribute) attr.push(e); else push(this.routes, d.id, e);
+        } else if (d.type === "routeImport") this.routeImports.push(e);
+        else if (d.type === "service") {
           push(this.services, d.id, e);
           if (d.class) push(this.classes, d.class, e);
           else if (d.alias && php.isClassName(d.id)) push(this.classes, php.normalize(d.id), e); // autowiring alias
@@ -142,7 +181,37 @@ class Index {
       }
       for (const r of info.refs) push(r.type === "service" ? this.serviceRefs : this.paramRefs, r.id, Object.assign({ file }, r));
     }
+    // Attribute routes take the prefixes of the import that loads their folder.
+    const dirs = this.routeImports.map((i) => ({ i, dir: this._importDir(i) })).filter((x) => x.dir);
+    for (const e of attr) {
+      const imp = dirs.filter((x) => e.file === x.dir || e.file.startsWith(x.dir + path.sep))
+        .sort((a, b) => b.dir.length - a.dir.length)[0];
+      if (imp) { e.id = imp.i.namePrefix + e.id; e.prefix = imp.i.prefix; }
+      push(this.routes, e.id, e);
+    }
+    for (const list of this.routes.values()) {
+      for (const e of list) {
+        e.fullPath = e.prefix && e.path.startsWith("/") ? e.prefix.replace(/\/+$/, "") + e.path : (e.prefix || "") + e.path;
+        if (e.controller) push(this.routesByController, e.controller.replace(/^\\/, ""), e);
+      }
+    }
+    if (this.onRoutes) this.onRoutes();
   }
+
+  // The folder an import of controllers loads, or null (a file, or a loader type).
+  _importDir(i) {
+    if (!i.resource || i.resource === "." || /\.(ya?ml|xml)$/.test(i.resource)) return null;
+    let p = this.resolvePath(i.file, i.resource.replace(/[*{].*$/, ""));
+    if (!p) return null;
+    p = p.replace(/\/+$/, "");
+    if (p.endsWith(".php")) p = path.dirname(p);
+    return p;
+  }
+
+  route(id) { return this.routes.get(id) || []; }
+
+  // Routes a controller method serves: "Class::method".
+  routesOf(controller) { return this.routesByController.get(controller.replace(/^\\/, "")) || []; }
 
   // Definitions of a service id (Symfony ids are case sensitive).
   service(id) { return this.services.get(id) || []; }

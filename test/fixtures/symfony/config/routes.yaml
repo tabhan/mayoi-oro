@@ -1,0 +1,19 @@
+controllers:
+    resource:
+        path: ../src/Controller/
+        namespace: App\Controller
+    type: attribute
+
+admin:
+    resource: '../src/Controller/Admin/'
+    type: attribute
+    prefix: /admin
+    name_prefix: admin_
+
+app_legacy:
+    path: /legacy/{id}
+    controller: App\Controller\HomeController::legacy
+    methods: [GET, POST]
+
+acme:
+    resource: '@AcmeDemoBundle/Resources/config/routing.xml'

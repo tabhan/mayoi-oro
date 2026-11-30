@@ -163,3 +163,30 @@ test("yaml: ids starting with _ and methods from traits", async () => {
   assert.deepEqual(await def(yaml, SVC, "parent: _app", 10), ["config/services.yaml:29"]);
   assert.deepEqual(await def(yaml, SVC, "useLogger", 2), ["src/Service/LoggerTrait.php:7"]);
 });
+
+test("routes: YAML, XML, attributes with class and import prefixes, default names", () => {
+  const r = (n) => index.route(n).map((d) => [d.fullPath, d.controller]);
+  assert.deepEqual(r("app_legacy"), [["/legacy/{id}", "App\\Controller\\HomeController::legacy"]]);
+  assert.deepEqual(index.route("app_legacy")[0].methods, ["GET", "POST"]);
+  assert.deepEqual(r("acme_hello"), [["/hello/{name}", "Acme\\DemoBundle\\Mailer\\Mailer::setTransport"]]);
+  assert.deepEqual(r("app_home"), [["/", "App\\Controller\\HomeController::index"]]);
+  assert.deepEqual(r("admin_dashboard_index"), [["/admin/dashboard/", "App\\Controller\\Admin\\DashboardController::index"]]);
+  // No name: Symfony's default, under the import's name prefix.
+  assert.deepEqual(r("admin_app_admin_dashboard_stats"), [["/admin/dashboard/stats", "App\\Controller\\Admin\\DashboardController::stats"]]);
+  assert.equal(index.routesOf("App\\Controller\\HomeController::legacy").length, 1);
+});
+
+test("yaml: a route's name opens its controller method", async () => {
+  yaml.open("config/routes.yaml", "yaml");
+  assert.deepEqual(await def(yaml, "config/routes.yaml", "app_legacy:", 2), ["src/Controller/HomeController.php:18"]);
+  assert.deepEqual(await def(yaml, "config/routes.yaml", "HomeController::legacy", 18), ["src/Controller/HomeController.php:18"]);
+});
+
+test("routes.json lists the routes for Go to Route", async () => {
+  const file = join(root, ".mayoi/tabhan-symfony/routes.json");
+  for (let i = 0; i < 40 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 100));
+  const list = JSON.parse(readFileSync(file, "utf8"));
+  const home = list.find((r) => r.name === "app_home");
+  assert.deepEqual(home, { name: "app_home", path: "/", methods: [], controller: "App\\Controller\\HomeController::index",
+    file: "src/Controller/HomeController.php", line: 8 });
+});

@@ -4,6 +4,8 @@
 // launch as JSON) that answers Symfony lookups and forwards everything else.
 "use strict";
 const cp = require("child_process");
+const fs = require("fs");
+const path = require("path");
 const { reader, frame } = require("./rpc");
 const { applyChanges, toPath } = require("./text");
 const { Index } = require("./index");
@@ -17,10 +19,36 @@ const log = (m) => process.stderr.write("[tabhan-symfony " + mode + "] " + m + "
 const docs = new Map(); // uri -> text
 let index = null;
 
+// routes.json next to this script (the storage folder) for the Go to Route command.
+let routesTimer = null, routesText = "";
+function writeRoutes() {
+  clearTimeout(routesTimer);
+  routesTimer = setTimeout(() => {
+    try {
+      const list = [];
+      for (const defs of index.routes.values()) {
+        for (const d of defs) {
+          list.push({ name: d.id, path: d.fullPath || d.path || "", methods: d.methods || [], controller: d.controller || "",
+            file: path.relative(index.root, d.file), line: d.line });
+        }
+      }
+      list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      const text = JSON.stringify(list);
+      if (text === routesText) return;
+      routesText = text;
+      const file = path.join(path.dirname(process.argv[1] || "."), "routes.json");
+      const tmp = file + "." + process.pid + ".tmp";
+      fs.writeFileSync(tmp, text);
+      fs.renameSync(tmp, file);
+    } catch (e) { log("cannot write routes.json: " + e.message); }
+  }, 1000);
+}
+
 function startIndex(rootUri, rootPath) {
   const root = rootPath || toPath(rootUri || "") || process.cwd();
   if (index) return;
   index = new Index(root, log);
+  index.onRoutes = writeRoutes;
   index.build().catch((e) => log("index failed: " + (e && e.stack || e)));
 }
 
@@ -131,7 +159,7 @@ function proxy() {
     if (m.method === "textDocument/hover" || m.method === "textDocument/references") {
       return target(m.params).then(({ t }) => {
         try {
-        if (!t || t.kind === "maybeService" && !index.service(t.id).length && !index.param(t.id).length) return forward();
+        if (!t || t.kind === "maybeService" && !index.service(t.id).length && !index.param(t.id).length && !index.route(t.id).length) return forward();
         if (m.method === "textDocument/hover") {
           const v = lookup.hover(index, t);
           if (!v) return forward();

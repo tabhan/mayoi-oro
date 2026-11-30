@@ -36,6 +36,20 @@ async function findBundles(dir, depth, out, seen) {
   return out;
 }
 
+// Folders called name under dir.
+async function findNamed(dir, name, depth, out, seen) {
+  if (depth < 0) return;
+  let real;
+  try { real = await fs.promises.realpath(dir); } catch (e) { return; }
+  if (seen.has(real)) return;
+  seen.add(real);
+  for (const e of await readdir(dir)) {
+    if (!e.isDirectory() || SKIP.has(e.name) || e.name.startsWith(".")) continue;
+    const p = path.join(dir, e.name);
+    if (e.name === name) out.push(p); else await findNamed(p, name, depth - 1, out, seen);
+  }
+}
+
 // Config files under dir, recursively; every directory walked goes into dirs.
 async function configFiles(dir, out, depth, dirs) {
   if (depth < 0) return out;
@@ -82,7 +96,9 @@ async function discover(root, autoload) {
   const configDirs = [...real.values()];
   const files = [], allDirs = [];
   await Promise.all(configDirs.map((d) => configFiles(d, files, 6, allDirs)));
-  return { bundles, configDirs: [...new Set(allDirs)], files: [...new Set(files)] };
+  const controllerDirs = bundles.map((b) => path.join(b.dir, "Controller"));
+  await findNamed(path.join(root, "src"), "Controller", 8, controllerDirs, new Set());
+  return { bundles, configDirs: [...new Set(allDirs)], files: [...new Set(files)], controllerDirs: [...new Set(controllerDirs)] };
 }
 
 module.exports = { discover, findBundles, bundlesPhp, configFiles };

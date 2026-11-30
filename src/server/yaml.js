@@ -183,4 +183,4 @@ function listOf(v) {
   return [unquote(v)];
 }
 
-module.exports = { parse, lines, ancestors, unquote, flowItems, inlineMap };
+module.exports = { parse, lines, ancestors, allAncestors, unquote, flowItems, inlineMap, listOf };

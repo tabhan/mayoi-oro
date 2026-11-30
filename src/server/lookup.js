@@ -25,9 +25,22 @@ function definitions(index, t, file) {
     case "service":
       for (const d of index.service(t.id)) out.push(loc(d.file, d));
       break;
-    case "maybeService": // a bare string: a service id, else a parameter name
+    case "maybeService": // a bare string: a service id, else a parameter or route name
       for (const d of index.service(t.id)) out.push(loc(d.file, d));
       if (!out.length) for (const d of index.param(t.id)) out.push(loc(d.file, d));
+      if (!out.length) for (const d of index.route(t.id)) out.push(loc(d.file, d));
+      break;
+    case "route": for (const d of index.route(t.id)) out.push(loc(d.file, d)); break;
+    case "routeKey": // a route's name in a routing file: its controller
+      for (const d of index.route(t.id)) {
+        if (d.file !== file || !d.controller) continue;
+        const [c, m] = d.controller.split("::");
+        const l = m ? index.autoload.locateMethod(c, m) : index.autoload.locate(c);
+        if (l) out.push(loc(l.file, l));
+      }
+      break;
+    case "methodDeclaration": // routes from routing files (attribute routes sit above the method)
+      for (const d of index.routesOf(t.controller)) if (!d.attribute) out.push(loc(d.file, d));
       break;
     case "serviceClass": {
       const c = index.classOf(t.id);
@@ -74,9 +87,29 @@ function references(index, t) {
 
 function where(index, d) { return "`" + rel(index, d.file) + ":" + (d.line + 1) + "`"; }
 
+function routeLine(index, d) {
+  return "- `" + d.id + "` " + (d.methods && d.methods.length ? d.methods.join("|") + " " : "") + "`" + (d.fullPath || d.path || "") + "`"
+    + (d.controller ? " → `" + d.controller + "`" : "") + " in " + where(index, d);
+}
+
 function hover(index, t) {
   if (!t) return null;
   const lines = [];
+  if (t.kind === "maybeService" && !index.service(t.id).length && !index.param(t.id).length && index.route(t.id).length) t = { kind: "route", id: t.id };
+  if (t.kind === "route" || t.kind === "routeKey") {
+    const defs = index.route(t.id);
+    if (!defs.length) return null;
+    lines.push("**route** `" + t.id + "`");
+    for (const d of defs) lines.push(routeLine(index, d));
+    return lines.join("\n");
+  }
+  if (t.kind === "methodDeclaration") {
+    const defs = index.routesOf(t.controller);
+    if (!defs.length) return null;
+    lines.push("**Routes**");
+    for (const d of defs) lines.push(routeLine(index, d));
+    return lines.join("\n");
+  }
   if (t.kind === "maybeService" && !index.service(t.id).length && index.param(t.id).length) t = { kind: "parameter", id: t.id };
   if (t.kind === "service" || t.kind === "maybeService" || t.kind === "serviceClass") {
     const defs = index.service(t.id);

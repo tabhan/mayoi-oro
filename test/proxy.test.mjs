@@ -69,3 +69,17 @@ test("references of the class declaration include config", { skip: !installed },
   assert.ok(r.includes("config/services.yaml:15"), r.join("\n"));
   assert.ok(r.includes("config/services.yaml:21"), "alias using @app.newsletter: " + r.join("\n"));
 });
+
+test("route names in PHP open the route", { skip: !installed }, async () => {
+  assert.deepEqual(places(root, await c.request("textDocument/definition", c.at(CTRL, "'admin_dashboard_index'", 3))),
+    ["src/Controller/Admin/DashboardController.php:10"]);
+  assert.deepEqual(places(root, await c.request("textDocument/definition", c.at(CTRL, "'acme_hello'", 3))),
+    ["vendor/acme/demo-bundle/src/Resources/config/routing.xml:3"]);
+});
+
+test("a controller method declaration lists routes from routing files; hover shows them", { skip: !installed }, async () => {
+  c.open("src/Controller/HomeController.php", "php");
+  assert.deepEqual(places(root, await c.request("textDocument/definition", c.at(CTRL, "function legacy", 10))), ["config/routes.yaml:13"]);
+  const h = await c.request("textDocument/hover", c.at(CTRL, "function index", 10));
+  assert.match(h.contents.value, /app_home/);
+});

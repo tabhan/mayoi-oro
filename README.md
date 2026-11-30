@@ -46,6 +46,27 @@ In PHP files:
   `getParameter('app.locale')`, `service('app.mailer')` in PHP config) opens its definition. Everything else goes to
   Intelephense as before.
 
+### Symfony routes
+
+Routes are read from routing files (YAML, XML and PHP `RoutingConfigurator`) and from `#[Route]` attributes and
+`@Route` annotations on controllers, with the class's path and name prefix and the `prefix` / `name_prefix` of the
+import that loads the controllers. A route without a name gets Symfony's default name.
+
+- **Go to Definition** on a route name opens where the route is defined (the attribute, or the key in a routing
+  file). In PHP this works for `generateUrl('...')`, `redirectToRoute('...')`, `->generate('...')`, `path()`,
+  `url()` and any string that is a known route name; in YAML and XML values too.
+- In a routing file, Go to Definition on a route's name opens its controller method; on `controller` /
+  `_controller` it opens the method.
+- On a controller method's name in PHP, Go to Definition lists the routing-file routes that point to it, and hover
+  lists all its routes (name, methods, full path).
+- Hover on a route name shows its methods, full path, controller and where it is defined.
+- **Go to Route** (⌘⌥R, Ctrl+Alt+R) searches every route by name or path and opens its definition. It reads the
+  list the language servers write to `routes.json` in the storage folder, so open a PHP, YAML or XML file of the
+  project first.
+
+Routes added by loaders that run code (custom loader types, routes built in PHP) are not known. Twig's `path()` is
+not covered yet.
+
 #### How services are found
 
 Everything is read statically from the files; `bin/console` is never run, so it works without a working PHP
@@ -55,7 +76,8 @@ environment, database or cache, and on SSH hosts.
   (and the project's `composer.json` `autoload`).
 - Bundles are the `*Bundle.php` files under `src/` and the vendor directory, and those in `config/bundles.php`.
 - Config files are those under each bundle's `Resources/config/` and `config/` folders and the project's `config/`
-  (and `app/config/`).
+  (and `app/config/`). Controllers are the PHP files in each bundle's `Controller/` folder, the `Controller/`
+  folders under `src/`, and the folders routing files import.
 
 The index is built when a server starts (about a second for a large project with 300 bundles and 3,500 config
 files) and follows changes: open documents as you type, other files when they change on disk.

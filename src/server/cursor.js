@@ -64,6 +64,7 @@ function yamlTarget(text, pos) {
   const top = anc.length && /^when@/.test(anc[0]) ? anc.slice(1) : anc;
   const onKey = l.key !== null && pos.character >= l.keyCol && pos.character <= l.keyCol + l.keyLen;
   if (onKey) {
+    if (top.length === 0) return { kind: "routeKey", id: l.key };
     if (top.length === 1 && top[0] === "services") return php.isClassName(l.key) ? classify(l.key) : { kind: "serviceClass", id: l.key };
     if (top.length === 1 && top[0] === "parameters") return { kind: "parameter", id: l.key };
     // calls: - setFoo: [...] (method as key)
@@ -139,6 +140,15 @@ function phpTarget(text, pos) {
       return { kind: "declaration", name: ctx.ns ? ctx.ns + "\\" + decl[2] : decl[2] };
     }
   }
+  const fn = /\bfunction\s+&?\s*(\w+)\s*\(/.exec(line);
+  if (fn) {
+    const s = fn.index + fn[0].indexOf(fn[1], 8);
+    const cls = /^[^\n*/#]*?\b(?:class|trait|enum)\s+(\w+)/m.exec(text);
+    if (cls && pos.character >= s && pos.character <= s + fn[1].length) {
+      const ctx = php.imports(text);
+      return { kind: "methodDeclaration", controller: (ctx.ns ? ctx.ns + "\\" : "") + cls[1] + "::" + fn[1] };
+    }
+  }
   const sc = scalarAt(line, pos.character);
   if (!sc || !sc.quoted) return null;
   const s = sc.text.replace(/\\\\/g, "\\");
@@ -146,6 +156,7 @@ function phpTarget(text, pos) {
   if (prm) return { kind: "parameter", id: prm };
   const before = line.slice(0, sc.start - 1);
   if (/\bparam\(\s*$/.test(before)) return { kind: "parameter", id: s };
+  if (/(?:\b|->)(generateUrl|redirectToRoute|generate|path|url)\(\s*$/.test(before)) return { kind: "route", id: s };
   if (/\b(service|ref|inline_service)\(\s*$|->(parent|decorate)\(\s*$|->alias\([^,]+,\s*$/.test(before)) return { kind: "service", id: s };
   return { kind: "maybeService", id: s };
 }
