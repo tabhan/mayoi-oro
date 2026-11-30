@@ -51,7 +51,7 @@ function definitions(index, t, file) {
     case "parameter": for (const d of index.param(t.id)) out.push(loc(d.file, d)); break;
     case "method": {
       const c = methodClass(index, t);
-      const l = c && index.autoload.locateMethod(c, t.name);
+      const l = c && (index.autoload.locateMethod(c, t.name) || (t.orClass ? index.autoload.locate(c) : null));
       if (l) out.push(loc(l.file, l));
       break;
     }

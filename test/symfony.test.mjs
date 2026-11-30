@@ -219,3 +219,14 @@ class Ctl
   const x = R.xmlRoutes('<routes><route id="a" path="/a"/><route id="b" path="/b"><default key="_controller">X::y</default></route></routes>').routes;
   assert.deepEqual(x.map((r) => [r.id, r.controller]), [["a", ""], ["b", "X::y"]]);
 });
+
+test("routing files: controllers as services open the service's class and method", async () => {
+  const R = "config/routes.yaml";
+  yaml.open(R, "yaml");
+  assert.deepEqual(await def(yaml, R, "app.newsletter::create", 3), ["src/Service/Newsletter.php:13"]);
+  assert.deepEqual(await def(yaml, R, "controller: app.newsletter", 15), ["src/Service/Newsletter.php:5"]);
+  assert.deepEqual(await def(yaml, R, "HomeController::legacy", 3), ["src/Controller/HomeController.php:18"]);
+  const X = "vendor/acme/demo-bundle/src/Resources/config/routing.xml";
+  xml.open(X, "xml");
+  assert.deepEqual(await def(xml, X, "acme.mailer::setTransport", 3), ["vendor/acme/demo-bundle/src/Mailer/Mailer.php:7"]);
+});

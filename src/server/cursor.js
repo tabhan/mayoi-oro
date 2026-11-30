@@ -36,6 +36,17 @@ function paramAt(s, col) {
   return null;
 }
 
+// A route's controller: Class::method, service.id::method, service.id:method
+// (old), an invokable Class or service id.
+function controllerTarget(s) {
+  const m = /^(.+?)::?(\w+)$/.exec(s);
+  if (m && !/^\w+$/.test(m[1]) || (m && php.isClassName(m[1]))) {
+    return php.isClassName(m[1]) ? { kind: "method", cls: php.normalize(m[1]), name: m[2] } : { kind: "method", service: m[1], name: m[2] };
+  }
+  return php.isClassName(s) ? { kind: "method", cls: php.normalize(s), name: "__invoke", orClass: true }
+    : { kind: "method", service: s, name: "__invoke", orClass: true };
+}
+
 function classify(text) {
   if (text.includes("::")) {
     const [c, meth] = text.split("::");
@@ -81,6 +92,7 @@ function yamlTarget(text, pos) {
     return { kind: "service", id: s.replace(/^@/, "") };
   }
   if (key === "method") return { kind: "method", service: top[1], name: s };
+  if (key === "controller" || key === "_controller" || /\b_?controller\s*:\s*['"]?$/.test(before)) return controllerTarget(s);
   // factory: ['@id', method] / [Class, method]; calls: - [method, [...]]
   const flow = /\[\s*([^,\]]+?)\s*,\s*([^,\]]+?)\s*[\],]/.exec(line);
   if (flow) {
@@ -104,6 +116,16 @@ function xmlTarget(text, pos) {
   const st = lineStarts(text);
   const off = offsetAt(st, text, pos);
   const a = xml.attributeAt(text, off);
+  if (!a) {
+    // <default key="_controller">X::y</default>: the cursor is in the element's text.
+    const all = xml.tags(text);
+    const t = all.filter((x) => x.end <= off).pop();
+    if (t && !t.close && t.name === "default" && t.attrs.key && t.attrs.key.value === "_controller") {
+      const close = text.indexOf("<", t.end);
+      const raw = text.slice(t.end, close < 0 ? undefined : close);
+      if (raw.trim() && (close < 0 || off <= close)) return controllerTarget(xml.decode(raw.trim()));
+    }
+  }
   if (!a || !a.attr) {
     // %param% in element text
     const ls = text.split("\n")[pos.line] || "";
@@ -118,6 +140,7 @@ function xmlTarget(text, pos) {
   if (t.name === "parameter" && k === "key") return { kind: "parameter", id: v };
   if (["alias", "parent", "decorates", "service"].includes(k)) return { kind: "service", id: v.replace(/^@/, "") };
   if (k === "id" && t.attrs.type && t.attrs.type.value === "service") return { kind: "service", id: v.replace(/^@/, "") };
+  if (k === "controller" && t.name === "route") return controllerTarget(v);
   if (k === "resource") return { kind: "file", path: v };
   if (k === "method" && (t.name === "call" || t.name === "factory" || t.name === "configurator")) {
     if (t.attrs.class) return { kind: "method", cls: php.normalize(t.attrs.class.value), name: v };
@@ -157,8 +180,9 @@ function phpTarget(text, pos) {
   const before = line.slice(0, sc.start - 1);
   if (/\bparam\(\s*$/.test(before)) return { kind: "parameter", id: s };
   if (/(?:\b|->)(generateUrl|redirectToRoute|generate|path|url)\(\s*$/.test(before)) return { kind: "route", id: s };
+  if (/->controller\(\s*$/.test(before) && !php.isClassName(s)) return controllerTarget(s);
   if (/\b(service|ref|inline_service)\(\s*$|->(parent|decorate)\(\s*$|->alias\([^,]+,\s*$/.test(before)) return { kind: "service", id: s };
   return { kind: "maybeService", id: s };
 }
 
-module.exports = { yamlTarget, xmlTarget, phpTarget, scalarAt, paramAt };
+module.exports = { controllerTarget, yamlTarget, xmlTarget, phpTarget, scalarAt, paramAt };

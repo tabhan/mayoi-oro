@@ -17,3 +17,11 @@ app_legacy:
 
 acme:
     resource: '@AcmeDemoBundle/Resources/config/routing.xml'
+
+app_service_ctl:
+    path: /svc
+    defaults: { _controller: 'app.newsletter::create' }
+
+app_invokable:
+    path: /inv
+    controller: app.newsletter
