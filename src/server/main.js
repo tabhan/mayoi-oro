@@ -15,7 +15,8 @@ const lookup = require("./lookup");
 const mode = process.argv[2] || "yaml";
 const out = process.stdout;
 const send = (msg) => out.write(frame(msg));
-const log = (m) => process.stderr.write("[tabhan-symfony " + mode + "] " + m + "\n");
+const NAME = process.env.TABHAN_PLUGIN || "tabhan-symfony";
+const log = (m) => process.stderr.write("[" + NAME + " " + mode + "] " + m + "\n");
 const docs = new Map(); // uri -> text
 let index = null;
 
@@ -81,7 +82,7 @@ async function handle(m) {
       startIndex(m.params.rootUri, process.argv[3] || m.params.rootPath);
       return { capabilities: { textDocumentSync: { openClose: true, change: 1, save: { includeText: false } },
         definitionProvider: true, hoverProvider: true, referencesProvider: true },
-      serverInfo: { name: "tabhan-symfony-" + mode } };
+      serverInfo: { name: NAME + "-" + mode } };
     case "shutdown": return null;
     case "textDocument/definition": {
       const { t, file } = await target(m.params);

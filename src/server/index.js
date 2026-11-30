@@ -10,6 +10,7 @@ const phpconfig = require("./phpconfig");
 const php = require("./php");
 const routes = require("./routes");
 const twig = require("./twig");
+const platform = require("./platform");
 
 const MAX_SIZE = 2 * 1024 * 1024; // larger config files are not service files worth parsing
 
@@ -263,9 +264,10 @@ class Index {
     while (queue.length) {
       const [file, ctx] = queue.shift();
       for (const i of importsOf.get(file) || []) {
+        const next = { prefix: joinPath(ctx.prefix, i.prefix), namePrefix: ctx.namePrefix + i.namePrefix };
+        for (const f of platform.loaderFiles(this, i) || []) add(f, next); // custom loader types
         const tgt = this._importDir(i);
         if (!tgt) continue;
-        const next = { prefix: joinPath(ctx.prefix, i.prefix), namePrefix: ctx.namePrefix + i.namePrefix };
         if (tgt.file) add(tgt.file, next);
         else if (tgt.glob) {
           for (const f of this.files.keys()) if (tgt.glob.some((re) => re.test(f))) add(f, next);

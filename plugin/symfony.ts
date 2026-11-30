@@ -1,14 +1,15 @@
-// tabhan-symfony's commands, on top of tabhan-php's (./main.ts).
+// Symfony commands, on top of tabhan-php's (./main.ts). Ids use PREFIX (./id.mjs).
 import "./main.ts";
 import { commands, editor, settings, window, workspace } from "mayoi";
+import { PREFIX } from "./id.mjs";
 
 type Route = { name: string; path: string; methods: string[]; controller: string; file: string; line: number };
 
 // Go to Route: the routes the language servers indexed (routes.json in the storage folder).
-commands.register("tabhan-symfony.goToRoute", async () => {
+commands.register(PREFIX + ".goToRoute", async () => {
   const root = await workspace.root();
   if (!root) return;
-  const storage = settings.get<string>("storagePath") || ".mayoi/tabhan-symfony";
+  const storage = settings.get<string>("storagePath") || ".mayoi/" + PREFIX;
   if (storage.startsWith("/") && (await workspace.isRemote())) {
     await window.notify("Go to Route needs a storagePath relative to the project in SSH folders.");
     return;
@@ -33,7 +34,7 @@ commands.register("tabhan-symfony.goToRoute", async () => {
 
 // Toggle Twig Comment: Mayoi's Toggle Line Comment knows no Twig comment, so
 // this wraps the selected lines in {# #}, or unwraps them.
-commands.register("tabhan-symfony.toggleTwigComment", async () => {
+commands.register(PREFIX + ".toggleTwigComment", async () => {
   const ed = await editor.active();
   if (!ed) return;
   const doc = ed.document;

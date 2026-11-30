@@ -22,26 +22,27 @@ export function bundle() {
     + "  const m = (__cache[k] = { exports: {} });\n  __mods[k](m, m.exports, __req);\n  return m.exports;\n}\n__req(\"./main\");\n";
 }
 
-export function resolver() {
+export function resolver(name = "tabhan-symfony") {
   const server = bundle();
   const packed = brotliCompressSync(Buffer.from(server), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).toString("base64");
   const hash = createHash("sha256").update(server).digest("hex").slice(0, 12);
   // tabhan-php's resolver as a module: it exports when __filename is not "[eval]".
   const upstream = "const UPSTREAM = (function () {\nconst module = { exports: {} };\nconst __filename = \"upstream\";\n"
     + read("src/resolve.js") + "\nreturn module.exports;\n})();\n";
-  return upstream + "const SERVER_HASH = \"" + hash + "\";\nconst SERVER = \"" + packed + "\";\n" + read("src/symfony.js");
+  return upstream + "const PLUGIN_NAME = " + JSON.stringify(name) + ";\nconst SERVER_HASH = \"" + hash + "\";\nconst SERVER = \""
+    + packed + "\";\n" + read("src/symfony.js");
 }
 
 export function build() {
   const manifest = JSON.parse(read("plugin.json"));
   const launcher = read("src/launch.sh");
-  const script = resolver();
+  const script = resolver(manifest.name);
   for (const [name, text] of [["resolver", script], ["launch.sh", launcher]]) {
     if (text.includes("${")) throw new Error(name + " must not contain a dollar-brace sequence");
   }
   for (const s of manifest.contributes.languageServers) {
     const mode = s.id.split(".").pop();
-    s.resolve = { command: "sh", args: ["-c", launcher, "tabhan-symfony", script, mode] };
+    s.resolve = { command: "sh", args: ["-c", launcher, manifest.name, script, mode] };
   }
   return JSON.stringify(manifest, null, 2) + "\n";
 }

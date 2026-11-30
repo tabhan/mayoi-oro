@@ -1,4 +1,4 @@
-// Mayoi language-server resolver of tabhan-symfony, run as
+// Mayoi language-server resolver of the plugin (PLUGIN_NAME), run as
 // `node -e <this> <yaml|xml|php>` by src/launch.sh on the folder's machine.
 // scripts/build.mjs prepends tabhan-php's src/resolve.js as UPSTREAM and sets
 // SERVER to the bundled src/server (brotli, base64). Reads {root, settings} on
@@ -51,19 +51,20 @@ function resolveSymfony(input, env, mode) {
   const root = input.root;
   const settings = Object.assign({}, input.settings || {});
   const opt = (k, d) => (settings[k] === undefined || settings[k] === null || settings[k] === "" ? d : settings[k]);
-  settings.storagePath = opt("storagePath", ".mayoi/tabhan-symfony");
+  settings.storagePath = opt("storagePath", ".mayoi/" + PLUGIN_NAME);
   const storage = path.resolve(root, settings.storagePath);
   fs.mkdirSync(storage, { recursive: true });
   const file = serverFile(storage);
   const args = [file, mode, root];
   if (mode !== "php") {
     if (opt("autoExcludeCache", true)) addCacheExclude(root, storage);
-    return { command: process.execPath, args };
+    return { command: process.execPath, args, env: { TABHAN_PLUGIN: PLUGIN_NAME } };
   }
   const up = UPSTREAM.resolve({ root, settings }, env);
   // Intelephense missing: hand Mayoi its name so that it shows the install hint.
   if (!path.isAbsolute(up.command)) return up;
   const launchEnv = Object.assign({}, up.env || {});
+  launchEnv.TABHAN_PLUGIN = PLUGIN_NAME;
   launchEnv.TABHAN_SYMFONY_UPSTREAM = JSON.stringify({ command: up.command, args: up.args, env: up.env || {} });
   return { command: process.execPath, args, env: launchEnv,
     initializationOptions: up.initializationOptions, configuration: up.configuration };
