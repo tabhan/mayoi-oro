@@ -40,9 +40,7 @@ function paramAt(s, col) {
 // (old), an invokable Class or service id.
 function controllerTarget(s) {
   const m = /^(.+?)::?(\w+)$/.exec(s);
-  if (m && !/^\w+$/.test(m[1]) || (m && php.isClassName(m[1]))) {
-    return php.isClassName(m[1]) ? { kind: "method", cls: php.normalize(m[1]), name: m[2] } : { kind: "method", service: m[1], name: m[2] };
-  }
+  if (m) return php.isClassName(m[1]) ? { kind: "method", cls: php.normalize(m[1]), name: m[2] } : { kind: "method", service: m[1], name: m[2] };
   return php.isClassName(s) ? { kind: "method", cls: php.normalize(s), name: "__invoke", orClass: true }
     : { kind: "method", service: s, name: "__invoke", orClass: true };
 }
@@ -61,7 +59,8 @@ function yamlTarget(text, pos) {
   const line = (src[pos.line] || "").replace(/\r$/, "");
   const sc = scalarAt(line, pos.character, true);
   if (!sc) return null;
-  const s = sc.text;
+  // "App\\Foo" in double quotes is App\Foo.
+  const s = sc.quoted && line[sc.start - 1] === '"' ? sc.text.replace(/\\\\/g, "\\") : sc.text;
   const prm = paramAt(s, pos.character - sc.start);
   if (prm) return { kind: "parameter", id: prm };
   const before = line.slice(0, sc.start);
@@ -180,7 +179,7 @@ function phpTarget(text, pos) {
   const before = line.slice(0, sc.start - 1);
   if (/\bparam\(\s*$/.test(before)) return { kind: "parameter", id: s };
   if (/(?:\b|->)(generateUrl|redirectToRoute|generate|path|url)\(\s*$/.test(before)) return { kind: "route", id: s };
-  if (/->controller\(\s*$/.test(before) && !php.isClassName(s)) return controllerTarget(s);
+  if (/->controller\(\s*$/.test(before)) return controllerTarget(s);
   if (/\b(service|ref|inline_service)\(\s*$|->(parent|decorate)\(\s*$|->alias\([^,]+,\s*$/.test(before)) return { kind: "service", id: s };
   return { kind: "maybeService", id: s };
 }

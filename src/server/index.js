@@ -195,23 +195,19 @@ class Index {
     this._reach();
     const plain = this.routes;
     this.routes = new Map();
-    for (const e of [...plain.values()].flat()) {
-      const ctx = this.routeFiles.get(e.file);
-      if (!ctx) continue;
-      e.id = ctx.namePrefix + e.id;
-      e.prefix = ctx.prefix;
-      push(this.routes, e.id, e);
-    }
+    // One route per way its file is loaded.
+    const each = (e, ctxs) => {
+      for (const ctx of ctxs) push(this.routes, ctx.namePrefix + e.id, Object.assign({}, e, { id: ctx.namePrefix + e.id, prefix: ctx.prefix }));
+    };
+    for (const e of [...plain.values()].flat()) each(e, this.routeFiles.get(e.file) || []);
     for (const e of attr) {
-      let ctx = this.routeFiles.get(e.file);
-      if (!ctx) {
-        const d = this.routeDirs.filter((x) => e.file.startsWith(x.dir + path.sep)).sort((a, b) => b.dir.length - a.dir.length)[0];
-        ctx = d;
+      let ctxs = this.routeFiles.get(e.file);
+      if (!ctxs) {
+        ctxs = this.routeDirs.filter((x) => e.file.startsWith(x.dir + path.sep) && (!x.glob || x.glob.some((re) => re.test(e.file))
+          || x.glob.some((re) => re.test(path.dirname(e.file)))));
       }
-      if (!ctx) continue;
-      e.id = ctx.namePrefix + e.id;
-      e.prefix = ctx.prefix;
-      push(this.routes, e.id, e);
+      const uniq = new Map(ctxs.map((c) => [c.prefix + "\0" + c.namePrefix, c]));
+      each(e, [...uniq.values()]);
     }
     for (const list of this.routes.values()) {
       for (const e of list) {
@@ -232,25 +228,37 @@ class Index {
     });
   }
 
-  // Fills routeFiles (file -> {prefix, namePrefix}) and routeDirs ([{dir, prefix, namePrefix}]).
+  // Fills routeFiles (file -> [{prefix, namePrefix}], one per way it is loaded)
+  // and routeDirs ([{dir, prefix, namePrefix}]).
   _reach() {
     this.routeFiles = new Map();
     this.routeDirs = [];
     const importsOf = new Map();
     for (const i of this.routeImports) { if (!importsOf.has(i.file)) importsOf.set(i.file, []); importsOf.get(i.file).push(i); }
-    const queue = this._routeRoots().map((f) => [f, { prefix: "", namePrefix: "" }]);
-    const add = (f, ctx) => { if (!this.routeFiles.has(f)) { this.routeFiles.set(f, ctx); queue.push([f, ctx]); } };
+    const queue = [];
+    const seen = new Set();
+    const add = (f, ctx) => {
+      const k = f + "\0" + ctx.prefix + "\0" + ctx.namePrefix;
+      if (seen.has(k) || seen.size > 5000) return; // also ends import cycles
+      seen.add(k);
+      if (!this.routeFiles.has(f)) this.routeFiles.set(f, []);
+      this.routeFiles.get(f).push(ctx);
+      queue.push([f, ctx]);
+    };
+    for (const f of this._routeRoots()) add(f, { prefix: "", namePrefix: "" });
     while (queue.length) {
       const [file, ctx] = queue.shift();
-      this.routeFiles.set(file, ctx);
       for (const i of importsOf.get(file) || []) {
         const tgt = this._importDir(i);
         if (!tgt) continue;
         const next = { prefix: joinPath(ctx.prefix, i.prefix), namePrefix: ctx.namePrefix + i.namePrefix };
         if (tgt.file) add(tgt.file, next);
-        else {
+        else if (tgt.glob) {
+          for (const f of this.files.keys()) if (tgt.glob.some((re) => re.test(f))) add(f, next);
+          if (tgt.dir) this.routeDirs.push(Object.assign({ dir: tgt.dir, glob: tgt.glob }, next));
+        } else {
           this.routeDirs.push(Object.assign({ dir: tgt.dir }, next));
-          // A folder of routing files (resource: routes/ or routes/*.yaml).
+          // A folder of routing files (resource: routes/).
           for (const f of this.files.keys()) if (f.startsWith(tgt.dir + path.sep) && /\.(ya?ml|xml)$/.test(f)) add(f, next);
         }
       }
@@ -260,7 +268,16 @@ class Index {
   // What an import loads: {file} (a routing file or one controller) or {dir} (controllers), or null.
   _importDir(i) {
     if (!i.resource || i.resource === ".") return null;
-    let p = this.resolvePath(i.file, i.resource.replace(/[*{].*$/, ""));
+    if (/[*?{]/.test(i.resource)) {
+      // A glob: the files it matches; controllers below its fixed folder when it can match PHP or folders.
+      const pats = expandBraces(i.resource).map((g) => this.resolvePath(i.file, g)).filter(Boolean);
+      const glob = pats.map((g) => new RegExp("^" + g.replace(/[.+^$()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\u0000")
+        .replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0000/g, ".*") + "$"));
+      const fixed = this.resolvePath(i.file, i.resource.replace(/[*?{].*$/, "").replace(/[^/]*$/, ""));
+      const code = !/\.(ya?ml|xml)$/.test(i.resource);
+      return { glob, dir: code && fixed ? fixed.replace(/\/+$/, "") : null };
+    }
+    let p = this.resolvePath(i.file, i.resource);
     if (!p) return null;
     p = p.replace(/\/+$/, "");
     if (/\.(ya?ml|xml|php)$/.test(p)) return { file: p };
@@ -333,7 +350,7 @@ function joinPath(prefix, p) {
   p = p || "";
   if (!prefix) return p;
   const pre = "/" + prefix.replace(/^\/+|\/+$/g, "");
-  if (!p) return pre;
+  if (!p) return pre + "/";
   return pre + (p.startsWith("/") ? p : "/" + p);
 }
 

@@ -235,3 +235,37 @@ test("routes: only what the root routing files import", () => {
   assert.equal(index.route("acme_never_imported").length, 0, "a bundle routing file nobody imports");
   assert.equal(index.route("acme_hello").length, 1, "imported by config/routes.yaml");
 });
+
+test("routes: a file imported twice, glob and brace imports, empty paths", async () => {
+  const { mkdtempSync, mkdirSync: mk } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const p = mkdtempSync(join(tmpdir(), "tabhan-routes-"));
+  const w = (rel, text) => { mk(join(p, rel, ".."), { recursive: true }); writeFileSync(join(p, rel), text); };
+  w("composer.json", '{"autoload":{"psr-4":{"App\\\\":"src/"}}}');
+  w("config/routes.yaml", [
+    "one:\n    resource: shared.yaml\n    prefix: /one",
+    "two:\n    resource: shared.yaml\n    prefix: /two\n    name_prefix: two_",
+    "g:\n    resource: 'extra/a_*.yaml'\n    prefix: /g",
+    "br:\n    resource: 'extra/{b,c}.yaml'\n    prefix: /br",
+    "api:\n    resource: ../src/Controller/\n    type: attribute\n    prefix: /api\n    name_prefix: api_",
+    "v2:\n    resource: ../src/Controller/\n    type: attribute\n    prefix: /v2\n    name_prefix: v2_",
+  ].join("\n") + "\n");
+  w("config/shared.yaml", "shared_r:\n    path: ''\n    controller: App\\Controller\\H::i\n");
+  for (const n of ["a_1", "a_2", "b", "c", "z"]) w("config/extra/" + n + ".yaml", "r_" + n + ":\n    path: /" + n + "\n    controller: X::y\n");
+  w("src/Controller/H.php", "<?php\nnamespace App\\Controller;\nclass H {\n    #[Route('/h', name: 'h')]\n    public function i() {}\n}\n");
+  const ix = new Index(p);
+  await ix.build();
+  const all = [...ix.routes.values()].flat().map((r) => r.id + " " + r.fullPath).sort();
+  assert.deepEqual(all, ["api_h /api/h", "r_a_1 /g/a_1", "r_a_2 /g/a_2", "r_b /br/b", "r_c /br/c", "shared_r /one/",
+    "two_shared_r /two/", "v2_h /v2/h"]);
+});
+
+test("controller values: plain service ids, escaped YAML strings, PHP ->controller()", () => {
+  const { controllerTarget, yamlTarget, phpTarget } = require("../src/server/cursor.js");
+  assert.deepEqual(controllerTarget("my_ctl::index"), { kind: "method", service: "my_ctl", name: "index" });
+  assert.deepEqual(controllerTarget("my_ctl:index"), { kind: "method", service: "my_ctl", name: "index" });
+  const y = 'r:\n    controller: "App\\\\Foo::bar"\n';
+  assert.deepEqual(yamlTarget(y, { line: 1, character: 22 }), { kind: "method", cls: "App\\Foo", name: "bar" });
+  const ph = "$routes->add('a', '/a')->controller('App\\\\Inv');";
+  assert.deepEqual(phpTarget(ph, { line: 0, character: ph.indexOf("Inv") }).name, "__invoke");
+});
