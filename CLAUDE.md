@@ -46,7 +46,9 @@ tabhan-symfony already provide instead of duplicating it.
   `target` reads only `routing.generate('route')` (`assets.jsTarget`); no other Oro name is guessed in JS code.
 - Not done: following an imported identifier into the Oro module (tsserver stops at the import line), `map`
   replacements of jsmodules.yml, a generated jsconfig.json with `paths`.
-- The resolver is ~89 KB per server; test/manifest.test.mjs caps it at 90000 (the hard limit is 128 KiB).
+- The resolver (~110 KB per server) is passed as arguments of 24,000 characters that a one-line script joins
+  (tabhan-symfony's `scripts/build.mjs`): Linux allows one argument 128 KiB. test/manifest.test.mjs keeps every
+  argument under 32 KB.
 
 ## Decided 2026-12-01
 
@@ -86,6 +88,26 @@ tabhan-symfony already provide instead of duplicating it.
 - ⌘; shows the type box before reading anything (counts come from folder storage, `oroSymbolCounts`); each type
   reads only its own index file (`SOURCES` in `plugin/oro-items.mjs`).
 - Timings of every search go to the plugin log (`index: …`, `Go to Class: …`, `Open File: …`).
+
+## Server speed (decided 2026-12-01, after an audit)
+
+The shared rules are in tabhan-symfony's CLAUDE.md ("Server speed and failures") and its `test/robust.test.mjs`;
+`test/oro-robust.test.mjs` holds the Oro ones. For an Oro module:
+
+- No lookup reads files per request. Names in the values of config files go through the usage scan
+  (`platform.usageIndexed`; `translations.configUses`, `sysconfig.configUses`) and are asked with
+  `(await index.usages()).of(type, id)`. A usage may depend on the file's text and on the names the index defines,
+  on nothing else (the scan keeps it per file until `index.namesGen` changes).
+- The index updates its maps in place: keep a derived list on `index._platform` (a new map with every change of the
+  platform's entries; `workflows.graph`, `entities.aclsOf`) or on `index.platformGen(kind)`, never on an inner map.
+- `symbols.afterIndex` runs in one server of a folder (the lease), is async, and makes each file only when
+  `platformGen` of its kinds changed.
+- Files are read with `readText` of `files.js` (2 MB cap); line scans skip lines over `MAX_LINE`; a pattern has no
+  two adjacent quantifiers that match the same characters (the translation-key pattern ran 7 s on 80 KB).
+- Measured on buckman, before → after: first real answer with six servers starting 5.8 s → 2.0 s (one server from
+  the parse cache: 0.85 s); PHP hover while the index builds 2.7 s → 8 ms; translation-key references warm
+  250–370 ms → 1–12 ms, cold 2.5 s → 1.7 s; hover after 100 edits 20.5 s → 0.15 s; hover after 4 s idle 90–290 ms →
+  3 ms; hover during Rebuild Index 3.1 s → under 50 ms; memory of six servers 2.2 GB → 1.2 GB.
 
 ## README
 
@@ -135,8 +157,9 @@ tabhan-symfony already provide instead of duplicating it.
   colouring. No progress UI for language servers (server logs go to **Plugins → Show Plugin Log**).
 - `mayoi plugin install` takes one source per call.
 - One language server per language (`serverContrib(languageOf(d))`); `.yml`/`.yaml` are `yaml`, `.xml` is `xml`.
-- An SSH folder runs the resolver as one remote command line: keep each resolver well under 128 KiB (the server is
-  embedded brotli+base64 for this).
+- Linux allows one argument 128 KiB (`MAX_ARG_STRLEN`): the resolver comes in several arguments (see above).
+- Mayoi gives hover, definition and references 5 s, then sends `$/cancelRequest`; it debounces edits 300 ms into one
+  full-text `didChange`; it does not restart a server that ended (`cmd/mayoi/lsp.go`).
 - JS plugins run in moejs (no Node, no `require`); npm deps are bundled with `mayoi plugin pack`. JS plugins cannot
   see LSP messages.
 - Limitations are documented in the README; do not file upstream issues unless the user asks.

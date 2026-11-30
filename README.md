@@ -1417,8 +1417,29 @@ There are two indexes.
   `config/` (and `app/config/`). Controllers are the PHP files that routing imports load.
 - Layout files are read when you first use a layout lookup, so the first one takes a little longer.
 
-It is built when a server starts (two to three seconds on a large OroCommerce project) and follows changes:
-open documents as you type, other files when they change on disk.
+It is built when a server starts and follows changes: open documents as you type, other files when they change
+on disk (a save in the editor reaches every server at once; a change made outside the editor is seen with the next
+request, and used from the one after it).
+
+- The first start in a project reads every config file: about 2.5 s on a large OroCommerce project (5,300 config
+  files). The servers keep what each file held in `index-<hash>.json` in the storage folder (15 MB there), so a
+  later start reads only the files that changed and is ready in under a second. Servers that start together share
+  the first build: one reads the files, the others wait for its `index-<hash>.json`.
+- No request waits for the index. Until it is there, the Symfony and Oro answers are missing (a server of the
+  plugin waits up to 1.2 s for it before it answers with nothing), and PHP and JavaScript answers come from
+  Intelephense and typescript-language-server alone. The same holds during **Rebuild Index**: the servers answer
+  from the index they have until the new one is complete.
+- The places that use a name (**Find References** on a template, route, translation key, datagrid, ACL resource,
+  configuration field …) come from one scan of the templates, the PHP and JavaScript files and the config files
+  (13,000 files, 1.4 s there). It starts a second after the index is ready, is kept per file, and reads again only
+  the files that changed.
+- One server of a folder writes the files of the **Go to** commands (`routes.json`, `oro.json`, `classes.json` …);
+  the file `writer` in the storage folder names it.
+- When Intelephense or typescript-language-server ends, the plugin starts it again once and says so in the plugin
+  log. When it ends again, the Symfony and Oro answers remain; restart the server from **Plugins → Show Language
+  Servers** to get the PHP or JavaScript features back.
+- Each server of the plugin takes 160 to 190 MB of memory on that project, the one that writes the files about
+  300 MB.
 
 **Intelephense's index** (PHP language features) is built the first time you open a project: Intelephense parses
 every PHP file that is not excluded and writes a cache to `.mayoi/tabhan-oro/` in the project. Until that
