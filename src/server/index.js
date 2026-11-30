@@ -69,21 +69,29 @@ class Index {
     for (const dir of d.configDirs) this.dirs.set(dir, this._mtime(dir));
     await this._load(d.files);
     this._rebuild();
-    // Controllers: those of bundles and src/, and the folders routing files import.
-    const ctrl = d.controllerDirs.concat(this.routeImports.map((i) => this._importDir(i)).filter((x) => x && !x.file).map((x) => x.dir));
-    const files = [], dirs = [];
-    const { configFiles } = require("./discover");
-    for (const dir of new Set(ctrl)) {
-      if (this.dirs.has(dir) || !fs.existsSync(dir)) continue;
-      await configFiles(dir, files, 6, dirs);
-    }
-    for (const x of dirs) this.dirs.set(x, this._mtime(x));
-    for (const x of this.routeImports.map((i) => this._importDir(i))) if (x && x.file && x.file.endsWith(".php")) files.push(x.file);
-    await this._load(files.filter((f) => f.endsWith(".php") && !this.files.has(f)));
-    this._rebuild();
+    await this._loadRouting();
     this.checked = Date.now();
     this.log("indexed " + this.files.size + " config files, " + this.services.size + " services, " + this.bundles.length
       + " bundles, " + this.routes.size + " routes in " + (Date.now() - t) + " ms");
+  }
+
+  // Loads what the routing imports reach (controller folders, routing files
+  // outside config folders), until nothing new turns up.
+  async _loadRouting() {
+    const { configFiles } = require("./discover");
+    for (let round = 0; round < 6; round++) {
+      const files = [], dirs = [];
+      for (const dir of this.routeDirs.map((x) => x.dir)) {
+        if (this.dirs.has(dir) || !fs.existsSync(dir)) continue;
+        await configFiles(dir, files, 6, dirs);
+      }
+      for (const f of this.routeFiles.keys()) if (!this.files.has(f) && fs.existsSync(f)) files.push(f);
+      for (const x of dirs) this.dirs.set(x, this._mtime(x));
+      const fresh = files.filter((f) => !this.files.has(f) && parserFor(f));
+      if (!fresh.length) return;
+      await this._load(fresh);
+      this._rebuild();
+    }
   }
 
   _mtime(p) { try { return fs.statSync(p).mtimeMs; } catch (e) { return -1; } }
@@ -152,7 +160,7 @@ class Index {
         await this._parseFile(f); changed = true;
       }
     }
-    if (changed) this._rebuild();
+    if (changed) { this._rebuild(); await this._loadRouting(); }
   }
 
   _rebuild() {
@@ -182,29 +190,71 @@ class Index {
       }
       for (const r of info.refs) push(r.type === "service" ? this.serviceRefs : this.paramRefs, r.id, Object.assign({ file }, r));
     }
-    // Routes take the prefixes of the import that loads their file, or (attributes) their folder.
-    const targets = this.routeImports.map((i) => Object.assign({ i }, this._importDir(i) || {})).filter((x) => x.file || x.dir);
-    const byFile = new Map(targets.filter((x) => x.file).map((x) => [x.file, x.i]));
-    const dirs = targets.filter((x) => x.dir);
-    const prefixed = (e) => {
-      let imp = byFile.get(e.file);
-      if (!imp && e.attribute) {
-        const d = dirs.filter((x) => e.file.startsWith(x.dir + path.sep)).sort((a, b) => b.dir.length - a.dir.length)[0];
-        imp = d && d.i;
-      }
-      if (imp) { e.id = imp.namePrefix + e.id; e.prefix = imp.prefix; }
-    };
+    // Only routes Symfony loads: from the root routing files down their imports,
+    // with the prefixes and name prefixes gathered on the way.
+    this._reach();
     const plain = this.routes;
     this.routes = new Map();
-    for (const e of attr.concat([...plain.values()].flat())) { prefixed(e); push(this.routes, e.id, e); }
+    for (const e of [...plain.values()].flat()) {
+      const ctx = this.routeFiles.get(e.file);
+      if (!ctx) continue;
+      e.id = ctx.namePrefix + e.id;
+      e.prefix = ctx.prefix;
+      push(this.routes, e.id, e);
+    }
+    for (const e of attr) {
+      let ctx = this.routeFiles.get(e.file);
+      if (!ctx) {
+        const d = this.routeDirs.filter((x) => e.file.startsWith(x.dir + path.sep)).sort((a, b) => b.dir.length - a.dir.length)[0];
+        ctx = d;
+      }
+      if (!ctx) continue;
+      e.id = ctx.namePrefix + e.id;
+      e.prefix = ctx.prefix;
+      push(this.routes, e.id, e);
+    }
     for (const list of this.routes.values()) {
       for (const e of list) {
-        const pre = e.prefix ? "/" + e.prefix.replace(/^\/+|\/+$/g, "") : "";
-        e.fullPath = pre && e.path && !e.path.startsWith("/") ? pre + "/" + e.path : pre + e.path;
+        e.fullPath = joinPath(e.prefix, e.path);
         if (e.controller) push(this.routesByController, e.controller.replace(/^\\/, ""), e);
       }
     }
     if (this.onRoutes) this.onRoutes();
+  }
+
+  // The root routing files of the project, as the kernel loads them.
+  _routeRoots() {
+    const c = path.join(this.root, "config") + path.sep, a = path.join(this.root, "app/config") + path.sep;
+    return [...this.files.keys()].filter((f) => {
+      if (f.startsWith(c + "routes" + path.sep)) return true;
+      const rel = f.startsWith(c) ? f.slice(c.length) : f.startsWith(a) ? f.slice(a.length) : null;
+      return rel !== null && /^rout(es|ing)[^/]*\.(ya?ml|xml|php)$/.test(rel);
+    });
+  }
+
+  // Fills routeFiles (file -> {prefix, namePrefix}) and routeDirs ([{dir, prefix, namePrefix}]).
+  _reach() {
+    this.routeFiles = new Map();
+    this.routeDirs = [];
+    const importsOf = new Map();
+    for (const i of this.routeImports) { if (!importsOf.has(i.file)) importsOf.set(i.file, []); importsOf.get(i.file).push(i); }
+    const queue = this._routeRoots().map((f) => [f, { prefix: "", namePrefix: "" }]);
+    const add = (f, ctx) => { if (!this.routeFiles.has(f)) { this.routeFiles.set(f, ctx); queue.push([f, ctx]); } };
+    while (queue.length) {
+      const [file, ctx] = queue.shift();
+      this.routeFiles.set(file, ctx);
+      for (const i of importsOf.get(file) || []) {
+        const tgt = this._importDir(i);
+        if (!tgt) continue;
+        const next = { prefix: joinPath(ctx.prefix, i.prefix), namePrefix: ctx.namePrefix + i.namePrefix };
+        if (tgt.file) add(tgt.file, next);
+        else {
+          this.routeDirs.push(Object.assign({ dir: tgt.dir }, next));
+          // A folder of routing files (resource: routes/ or routes/*.yaml).
+          for (const f of this.files.keys()) if (f.startsWith(tgt.dir + path.sep) && /\.(ya?ml|xml)$/.test(f)) add(f, next);
+        }
+      }
+    }
   }
 
   // What an import loads: {file} (a routing file or one controller) or {dir} (controllers), or null.
@@ -276,6 +326,15 @@ class Index {
     if (m) { const d = this.bundleDir(m[1]); return d ? path.join(d, m[2] || "") : null; }
     return path.resolve(path.dirname(file), p);
   }
+}
+
+// A route prefix joined with a path, as Symfony does: one slash between.
+function joinPath(prefix, p) {
+  p = p || "";
+  if (!prefix) return p;
+  const pre = "/" + prefix.replace(/^\/+|\/+$/g, "");
+  if (!p) return pre;
+  return pre + (p.startsWith("/") ? p : "/" + p);
 }
 
 // "a/{b,c}/d" -> ["a/b/d", "a/c/d"]

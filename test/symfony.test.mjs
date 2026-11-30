@@ -230,3 +230,8 @@ test("routing files: controllers as services open the service's class and method
   xml.open(X, "xml");
   assert.deepEqual(await def(xml, X, "acme.mailer::setTransport", 3), ["vendor/acme/demo-bundle/src/Mailer/Mailer.php:7"]);
 });
+
+test("routes: only what the root routing files import", () => {
+  assert.equal(index.route("acme_never_imported").length, 0, "a bundle routing file nobody imports");
+  assert.equal(index.route("acme_hello").length, 1, "imported by config/routes.yaml");
+});

@@ -23,8 +23,10 @@ Symfony features, so users install this plugin alone, never together with tabhan
   those under bundle config dirs and the project's `config/`.
 - Open File (incl. vendor) ⌘⌥P comes from tabhan-php (`plugin/`); here only
   `plugin/id.mjs` (PREFIX) and the ids in plugin.json differ.
-- Routes (decided 2026-11-30): static index of YAML/XML/PHP routing files and #[Route]/@Route on controllers
-  (bundle Controller/ dirs, src/**/Controller, imported dirs) with import/class prefixes; route-name strings → route;
+- Routes (decided 2026-11-30): static index following Symfony's loading: root routing files (config/routes*,
+  config/routing*, app/config/routing*) down `resource` imports; #[Route]/@Route only in imported controller dirs/files;
+  prefixes and name prefixes accumulate along the chain. Never read routing files nobody imports (a platform's
+  auto-loaded bundle routing, e.g. Oro's Resources/config/oro/routing.yml, belongs to that platform's fork); route-name strings → route;
   routing key → controller; controller method → config routes; hover; Go to Route ⌘⌥R (plugin/symfony.ts reads
   routes.json the servers write to the storage folder). Twig path() waits for Twig support.
 - Later: Twig, console commands. No yaml schema validation for now.
