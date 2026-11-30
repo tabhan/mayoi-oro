@@ -1,9 +1,9 @@
 // The programs the plugin needs on the folder's machine (the language servers), and what to say
 // and install when some are missing. Pure helpers (no Mayoi API here, so that node --test can load them).
 
-// A program: {name, label, setting, packages, what}: the program's file name, how to call it in a
-// message, the setting that names another program or path, the npm packages that install it, and
-// what it serves ("PHP").
+// A program: {name, label, setting, packages, what, languages}: the program's file name, how to
+// call it in a message, the setting that names another program or path, the npm packages that
+// install it, what it serves ("PHP") and the languages of the files it serves (["php"]).
 
 // Run as `node -e CHECK <json list of programs to look for>` through the launcher, on the folder's
 // machine. Prints {node, npm, host, found: {program: path or null}}. It looks where the servers'
@@ -61,4 +61,23 @@ export function npmError(stderr, stdout) {
   const lines = String(stderr || stdout || "").split("\n").map((l) => l.trim()).filter((l) => l && !/^npm (notice|warn)/i.test(l));
   const errs = lines.filter((l) => /^npm error/i.test(l) && !/A complete log of this run|debug-\d+\.log$/.test(l));
   return (errs.length ? errs : lines).slice(0, 3).join(" ").slice(0, 300) || "npm failed";
+}
+
+// The programs that serve files of language; all of them without one.
+export function forLanguage(programs, language) {
+  return language ? programs.filter((p) => (p.languages || []).includes(language)) : programs;
+}
+
+// Whether to tell, unasked, about the missing programs of key. stored is what asked() kept for
+// the folder ({key: times}): the notification is a toast that goes away by itself, and nothing
+// tells a "no" from a toast nobody saw, so it comes back when the folder opens again, max times
+// in all.
+export function shouldAsk(stored, key, max = 3) {
+  return !(stored && typeof stored === "object" && stored[key] >= max);
+}
+
+// What to keep once a notification about key went unanswered.
+export function asked(stored, key) {
+  const old = stored && typeof stored === "object" ? stored : {};
+  return Object.assign({}, old, { [key]: (old[key] || 0) + 1 });
 }

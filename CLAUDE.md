@@ -78,6 +78,15 @@ tabhan-symfony already provide instead of duplicating it.
 - Search box types `bundle` and `template` read `bundles.json` and `templates.json`; both are part of All types
   (8,100 rows on buckman). The Go to Template / Go to Bundle commands of tabhan-symfony are disposed of.
 
+## Editor-side cost (decided 2026-12-01)
+
+- moejs is an interpreter with a 10 s watchdog and a 256 MiB limit: the plugin never loops over a large list. The
+  servers write `classes.items.json` and `translations.items.json` (pick items as JSON); `plugin/pick.mjs`
+  `pickLarge` hands them to `window.pick` without the prelude's per-item copies; items are cached per file mtime.
+- ⌘; shows the type box before reading anything (counts come from folder storage, `oroSymbolCounts`); each type
+  reads only its own index file (`SOURCES` in `plugin/oro-items.mjs`).
+- Timings of every search go to the plugin log (`index: …`, `Go to Class: …`, `Open File: …`).
+
 ## README
 
 - Prerequisites, then `mayoi plugin install tabhan/mayoi-oro`. Says it includes tabhan-symfony's and tabhan-php's

@@ -74,6 +74,21 @@ async function list(index) {
   return { psr4, map };
 }
 
+// classes.items.json: the list as the class picker's items, [{label: class, description: file}].
+// The plugin shows them as they are: making 100,000 items is slow in its interpreted JavaScript.
+const ITEMS = "classes.items.json";
+function items(l) {
+  const out = [];
+  for (const [prefix, dir, names] of l.psr4) for (const n of names) out.push({ label: prefix + n.split("/").join("\\"), description: dir + "/" + n + ".php" });
+  for (const [cls, file] of l.map) out.push({ label: cls, description: file });
+  return out;
+}
+function writeItems(dir, l) {
+  const file = path.join(dir, ITEMS), tmp = file + "." + process.pid + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(items(l)));
+  fs.renameSync(tmp, file);
+}
+
 const count = (l) => l.map.length + l.psr4.reduce((n, p) => n + p[2].length, 0);
 
 // Writes dir/classes.json when its content changed. Several servers share the
@@ -91,10 +106,11 @@ async function write(index, dir, since) {
     const text = JSON.stringify(l);
     let old = null;
     try { old = fs.readFileSync(file, "utf8"); } catch (e) { /* none yet */ }
-    if (old === text) return false;
+    if (old === text) { if (!fs.existsSync(path.join(dir, ITEMS))) writeItems(dir, l); return false; }
     const tmp = file + "." + process.pid + ".tmp";
     fs.writeFileSync(tmp, text);
     fs.renameSync(tmp, file);
+    writeItems(dir, l);
     index.log("listed " + count(l) + " classes in " + (Date.now() - t) + " ms");
     return true;
   } finally {
@@ -102,4 +118,4 @@ async function write(index, dir, since) {
   }
 }
 
-module.exports = { list, write, count };
+module.exports = { list, write, count, items };

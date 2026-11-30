@@ -46,17 +46,20 @@ If one of them is missing, the plugin still starts, but that language is half se
 | Intelephense | Oro and Symfony names in PHP strings | Everything else in PHP files: classes, methods, types, hover, references, problems |
 | typescript-language-server | JS module names, translations, `routing.generate()` | Everything else in JS files: variables, functions, members, hover, references, problems |
 
-**The plugin offers to install what is missing.** When a folder opens, it looks for both servers on the folder's
-machine, where the servers would look: in the folder of the `node` it finds (nvm, volta, fnm and asdf included),
-then on the `PATH`. If one is not there, a notification says so, for example "Intelephense and
-typescript-language-server are not installed on devbox. PHP and JavaScript support needs them.", with an
+**The plugin offers to install what is missing.** When a folder with a `composer.json` opens, it looks for both
+servers on the folder's machine, where the servers would look: in the folder of the `node` it finds (nvm, volta,
+fnm and asdf included), then on the `PATH`. If one is not there, a notification says so, for example "Intelephense
+and typescript-language-server are not installed on devbox. PHP and JavaScript support needs them.", with an
 **Install** button. The button runs `npm install -g` with the missing packages on that machine (the SSH host for a
 remote folder), shows a spinner while npm runs, and shows npm's error if it fails. Afterwards, restart the servers
 from **Plugins → Show Language Servers** (the notification opens that list), or reopen the folder: a plugin cannot
 restart a language server itself.
 
-- The notification comes once per folder for the same missing servers; dismissing it, or letting it pass, does not
-  bring it back. **Install Missing Language Servers** in the command palette checks again at any time.
+- The notification is a toast that goes away after 20 seconds. If you did not answer it, it comes back the next time
+  you open the folder in a new Mayoi session, three times in all for the same missing servers. **Install Missing
+  Language Servers** in the command palette checks again at any time.
+- A folder without `composer.json` is not checked when it opens. There the plugin looks only once you open a PHP or
+  JavaScript file, and only for the server of that file.
 - With the `path` or `javascriptPath` setting naming another program or path, the plugin checks that one and only
   reports it missing. It never installs over your own choice.
 - Without npm on that machine, the notification shows the command to run instead.
@@ -1082,6 +1085,9 @@ It is the one shortcut for every search the plugin offers. A first list asks wha
 
 The choice you made last comes first, so ⌘; then Enter repeats it.
 
+The first list shows at once: the plugin reads nothing before you choose, and then only the list of that type.
+Beside each type is the number of entries it had the last time its list was read (none before the first time).
+
 Type part of a name to narrow the list: `shopping` shows the shopping list grids, operations and ACL resources
 together.
 
@@ -1106,8 +1112,12 @@ On an OroCommerce 7.0 project, **All types** holds about 8,100 rows: 3,900 Oro d
 modules), 1,600 routes, 320 bundles and 2,250 templates.
 
 PHP classes and translations are not part of **All types**: there are 104,000 and 28,500 of them against 8,100
-definitions, routes, bundles and templates, and they would bury the rest. Their lists (4.9 MB and 2.2 MB) are read only when you choose
-the type, and read again only after they change.
+definitions, routes, bundles and templates, and they would bury the rest. Their lists are read only when you choose
+the type, and read again only after they change. The language servers write them as the pick box's own rows
+(`classes.items.json`, 19 MB, and `translations.items.json`, 5.9 MB, next to the index), so the plugin only reads and
+parses the file: making 104,000 rows in a plugin's JavaScript took seconds. The first **PHP class** after the list
+changed takes about a second (more over a slow SSH link); after that the box opens in a fraction of it. A PHP
+class's file opens first, and the cursor then goes to the declaration.
 
 JS modules are listed by every name they can be imported with: the bundle path of each
 `Resources/public/js/**.js` file (`orodatagrid/js/datagrid/cell/select-row-cell`) and each exact alias of a
@@ -1115,8 +1125,21 @@ JS modules are listed by every name they can be imported with: the bundle path o
 
 The lists come from the index the language servers build and write to the storage folder (`oro.json`,
 `routes.json`, `bundles.json`, `templates.json`, `classes.json`, `translations.json`). When a list is missing, because the project was never opened
-with the plugin or no file is open yet, the command builds the index first and shows **Building the index…** in the
-status bar; on a large project that takes about four seconds. See [Rebuild Index](#rebuild-index).
+with the plugin or no file is open yet, the command builds the index first and shows **Indexing the project…** in
+the status bar; on a large project that takes about four seconds. See [Rebuild Index](#rebuild-index).
+
+Each search writes its timings to the plugin log (**Plugins → Show Plugin Log**), so a slow step can be named:
+
+```
+index: classes.items.json (19030161 characters): read 610 ms, parse 190 ms, items 0 ms; 800 ms
+Go to Class: 104492 classes; list 812 ms, hand-off 240 ms; 1052 ms
+Go to Oro Definition: 28504 translations; list 1 ms, hand-off 60 ms; 61 ms
+Open File: 131997 files; list 0 ms, items 3 ms, hand-off 180 ms; 183 ms
+```
+
+`read` is the file coming from the folder's machine, `parse` and `items` turn it into rows (0 ms when the servers
+wrote the rows), `list` is all of that together (near 0 when nothing changed since the last search), and `hand-off`
+is the plugin giving the rows to Mayoi's pick box. The time Mayoi then needs to show the box is not in the log.
 
 ## JavaScript
 
@@ -1226,20 +1249,28 @@ list of **File (incl. vendor)**. Use it after `composer install`, after switchin
 not found. Day to day you do not need it: the servers notice changed and new files in the folders they know within
 a few seconds.
 
-**Rebuilding the index…** shows in the status bar while it runs, and a notification says **Index rebuilt.** at the
-end. On an OroCommerce 7.0 project it takes about five seconds.
+The status bar shows what it is doing (**Waiting for the language servers…**, then **Indexing the project…**, and
+**Listing the folder's files…**), and a notification says how it ended:
+
+- **Index rebuilt.** On an OroCommerce 7.0 project that takes about five seconds.
+- **Rebuild Index failed:** with the reason, when the build failed or did not finish within 120 seconds.
+- **Lost the connection to** the host, when an SSH folder's machine stopped answering. Reconnect and run it again.
+
+Running the command while a build is under way, from this command or from a search that found no index, joins that
+build instead of starting another.
 
 How it works: a plugin command cannot send a language server a message, so the command writes a token to the
 `reindex` file of the storage folder (`.mayoi/tabhan-oro/`). Every running server of the plugin watches that file,
-answers in `reindex.ack`, builds its index from nothing, writes the lists again and puts the token in
+answers in `reindex.ack`, builds its index from nothing, writes the lists again and puts the token and the result in
 `reindex.done`. In SSH folders the servers run on the host and the command writes the file there, so it works the
 same.
 
-When no server answers within 3 seconds, the command builds the index itself: it runs the servers' script once on
-the folder's machine, which writes the same lists and ends. That is the case when no PHP, YAML, XML, Twig,
-JavaScript or HTML file is open, because Mayoi starts a language server only when a file of its language opens, and
-a plugin cannot start one. **Go to Oro Definition** does the same when a list it needs is missing, so it works in a
-folder where you have not opened a file yet.
+Mayoi starts a language server only when a file of its language opens, and a plugin cannot start one. So when no
+PHP, YAML, XML, Twig, JavaScript or HTML file was opened in the folder since Mayoi started, there is no server to
+wait for, and the command builds the index itself at once: it runs the servers' script once on the folder's
+machine, which writes the same lists and ends. It does the same when a server should be running but does not answer
+within 10 seconds. **Go to Oro Definition** builds the index this way when a list it needs is missing, so it works
+in a folder where you have not opened a file yet.
 
 Intelephense keeps its own index of PHP code, which this command does not rebuild: see
 [How indexing works](#how-indexing-works).
@@ -1253,22 +1284,15 @@ and untracked, not ignored) plus every file of the vendor directory.
 - Ignored folders stay out because Git ignores them. `var/`, `public/media/` and `public/bundles/` are left out
   even when Git tracks a file in them, and in folders that are not Git repositories. The `openFileExcludes`
   setting changes that list; it takes globs relative to the folder, such as `["vendor/**/docs", "public/build"]`.
-- The list is made on the folder's machine (the SSH host for a remote folder) the first time you use the command,
-  and again in the background once it is a minute old.
+- The list is made on the folder's machine (the SSH host for a remote folder) a few seconds after a folder with a
+  `composer.json` opens, so the first search has it. Once it is a minute old, the next search lists Git's files
+  again in the background. The vendor directory's files, most of the list, are listed again only when Composer
+  installed or updated (`composer.lock` or `vendor/composer/installed.json` changed), and on **Rebuild Index**.
 - Search ranks as Quick Open does: the file name first, so `Order.php` puts a file of exactly that name on top,
   and a folder narrows it, as `Entity/Order`. With nothing typed, the files you opened recently come first.
 
-To use ⌘P (Ctrl+P) for it instead of Mayoi's own Quick Open, bind it in `keybindings.json` (**File → Open
-Keyboard Shortcuts (JSON)**):
-
-```json
-[
-  { "key": "cmd+p", "command": "tabhan-oro.openFile" }
-]
-```
-
-Use `"ctrl+p"` on Windows and Linux. Mayoi's Quick Open then has no shortcut; it stays in the **Go** menu and the
-command palette as **Quick Open…**. Its `:line` and `@symbol` forms are not in the plugin's box.
+The file search has no command or shortcut of its own: it is a choice of **Go to Oro Definition**. Once you chose
+it, ⌘; then Enter opens it again.
 
 ## Limitations
 
