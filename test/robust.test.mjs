@@ -274,6 +274,26 @@ test("the usage scan is shared, kept until a file changes, and then reads only t
   } finally { platform.usages = saved; }
 });
 
+test("platform: a kind's number changes with its entries only; indexed config files join the usage scan when asked", async () => {
+  const saved = { indexFile: platform.indexFile, usageIndexed: platform.usageIndexed, usages: platform.usages };
+  platform.indexFile = (idx, f, text) => [...text.matchAll(/^    (app\.\w+):/gm)].map((m, i) => ({ kind: f.endsWith("services.yaml") ? "svc" : "other", name: m[1], line: i, character: 4, length: m[1].length }));
+  platform.usageIndexed = (f) => f.endsWith("extra.yaml");
+  platform.usages = (idx, text, f) => (f.endsWith(".yaml") ? [{ type: "word", id: "extra", line: 0, character: 0, length: 1 }] : []);
+  try {
+    const { root, index, file, text } = await built();
+    const svc = index.platformGen("svc"), other = index.platformGen("other");
+    assert.ok(svc > 0 && other > 0);
+    index.setOpen(file, text + "\n    app.gen:\n        class: X\\Y\n");
+    assert.ok(index.platformGen("svc") > svc, "the kind of the changed file");
+    assert.equal(index.platformGen("other"), other, "no other kind");
+    assert.equal(index.platformDefs("svc", "app.gen").length, 1);
+    const u = await index.usages();
+    assert.deepEqual(u.of("word", "extra").map((x) => x.file.replace(root + "/", "")), ["config/packages/extra.yaml"], "only the indexed file the platform asked for");
+    await index.rebuildAll();
+    assert.ok(index.platformGen("other") > other, "a new index: every kind");
+  } finally { Object.assign(platform, saved); }
+});
+
 test("routing imports: the cap on files and prefixes is logged when it is reached", async () => {
   const root = fixtureRepo({ name: "symfony" });
   const logs = [];

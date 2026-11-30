@@ -79,6 +79,10 @@ class Index {
     this.autoload = null;
     this.bundles = [];
     this.namesGen = 0; // counts the changes of the names the files define
+    this.saves = 0; // counts the news that files may have changed on disk (a save in any server)
+    this._gen = 0; // counts the changes of platform entries; _kinds: kind -> the count at its last change
+    this._kinds = new Map();
+    this._kindBase = 0;
     this._m = emptyMaps(); // nothing is found before the first build
     this._live = false; // the maps exist: a parsed file goes into them at once
     this._seq = new Map(); // file -> its place in the order of the files
@@ -164,6 +168,8 @@ class Index {
     for (const k of ["files", "dirs", "autoload", "bundles", "viewDirs", "twigPaths", "_m", "_seq", "_count", "_routed", "_routesDirty", "_sorted", "parsed"]) this[k] = next[k];
     this.checked = Date.now();
     this.namesGen++;
+    this._kinds = new Map();
+    this._kindBase = ++this._gen;
     this._usage = null;
     for (const f of this.open.keys()) this._dirty.add(f);
     this._changed();
@@ -285,6 +291,13 @@ class Index {
     return (m && m.get(name)) || [];
   }
 
+  // A number that changes whenever the platform entries of a kind change (their names or
+  // places): what a platform makes of a kind can be kept until then.
+  platformGen(kind) {
+    this._sync();
+    return Math.max(this._kinds.get(kind) || 0, this._kindBase);
+  }
+
   // Text of an open document replaces the file's. It is parsed when the index is next
   // read, or shortly after: a burst of changes costs one parse.
   setOpen(file, text) {
@@ -367,7 +380,7 @@ class Index {
       if (!st || st.mtimeMs !== info.mtime || st.size !== info.size) stale.push(f);
     });
     for (const f of stale) { if (await this._parseFile(f)) changed = true; await pause(); }
-    if (changed) { await this._loadRouting(); this._usageStale = true; }
+    if (changed) { await this._loadRouting(); this.usagesStale(); }
     return changed;
   }
 
@@ -378,6 +391,8 @@ class Index {
     for (const [file, info] of this.files) if (this._link(file, info, m, false)) this._routed.add(file);
     this._live = true;
     this.namesGen++;
+    this._kinds = new Map();
+    this._kindBase = ++this._gen;
     this._routes();
     this._changed();
   }
@@ -397,7 +412,11 @@ class Index {
       plat = plat || !!(info.plat && info.plat.length);
     }
     // Caches made from the platform's entries hang on this map: a new one ends them.
-    if (plat) m._platform = new Map(m._platform);
+    if (plat) {
+      m._platform = new Map(m._platform);
+      const gen = ++this._gen;
+      for (const x of [old, info]) for (const d of (x && x.plat) || []) this._kinds.set(d.kind, gen);
+    }
     // Which files there are decides what a folder or glob import loads.
     if (routed || !old || !info) this._routesDirty = true;
     if (!old || !info || names(old) !== names(info)) this.namesGen++;
@@ -627,7 +646,7 @@ class Index {
   }
 
   // Tells the scan that files may have changed on disk (a save).
-  usagesStale() { this._usageStale = true; }
+  usagesStale() { this._usageStale = true; this.saves++; }
 
   _usageWanted(f) { return /\.(twig|php)$/.test(f) || platform.usageFile(f) || (this.files.has(f) && !!platform.usageIndexed && platform.usageIndexed(f)); }
 
