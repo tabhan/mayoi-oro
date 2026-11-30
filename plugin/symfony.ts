@@ -1,21 +1,27 @@
 // Symfony commands, on top of tabhan-php's (./main.ts). Ids use PREFIX (./id.mjs).
-import { refreshFiles, requirePrograms } from "./main.ts";
+import { openedLanguages, refreshFiles, requirePrograms } from "./main.ts";
 import { commands, editor, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 import { LAUNCHER, RESOLVER } from "./launch.mjs";
 import { classItems, declarationLine } from "./classes.mjs";
-import { bundleItems, templateItems } from "./lists.mjs";
+import { bundleItems, routeItems, templateItems } from "./lists.mjs";
+import { pickLarge, timer } from "./pick.mjs";
+import { fileCache, hostOf, isMissing, parseDone, reaches, serversLikely } from "./reindex.mjs";
 
-type Route = { name: string; path: string; methods: string[]; controller: string; file: string; line: number };
 type Place = { root: string; dir: string };
+type Stat = { mtime: number; size: number } | null;
+type Item = { label: string; description?: string; detail?: string };
+type Located = Item & { file: string; line: number };
 
 requirePrograms([{ name: "typescript-language-server", label: "typescript-language-server", setting: "javascriptPath",
-  packages: ["typescript-language-server", "typescript@5"], what: "JavaScript" }]);
+  packages: ["typescript-language-server", "typescript@5"], what: "JavaScript", languages: ["javascript"] }]);
+
+// The languages the plugin's language servers serve. Exported for plugins built on this one,
+// which add theirs.
+export const serverLanguages = ["php", "yaml", "xml", "twig", "javascript"];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function text(file: string): Promise<string | null> {
-  try { return await workspace.readFile(file); } catch (e) { return null; }
-}
+const message = (e: unknown) => String(e instanceof Error ? e.message : e);
 
 // The storage folder, where the language servers write the index files the commands read
 // (routes.json, classes.json): {root, dir}, or null after saying why there is none.
@@ -30,118 +36,243 @@ export async function storageDir(what: string): Promise<Place | null> {
   return { root, dir: storage.startsWith("/") ? storage : root + "/" + storage };
 }
 
-// Has the index built again from nothing, and waits for it. A command cannot send a
-// language server a message, so it writes a token to the storage folder's "reindex" file:
-// every running server answers in reindex.ack, rebuilds, writes the index files and then
-// reindex.done. When none answers (no file of the servers' languages is open, so Mayoi
-// started none), the server's script builds the index once on the folder's machine instead.
-async function build(at: Place): Promise<void> {
-  const token = String(Date.now());
-  const is = async (name: string) => ((await text(at.dir + "/" + name)) || "").trim() === token;
-  let answered = false;
-  try {
-    await workspace.writeFile(at.dir + "/reindex", token);
-    for (let i = 0; i < 6 && !answered; i++) { await sleep(500); answered = await is("reindex.ack"); }
-  } catch (e) { /* no storage folder yet: no server ever ran here */ }
-  if (!answered) {
-    const input = JSON.stringify({ settings: settings.all() });
-    const r = await process.run("sh", ["-c", LAUNCHER, PREFIX, RESOLVER, "index"], { cwd: at.root, input, timeout: 60000 });
-    if (r.code !== 0) throw new Error(r.stderr.trim() || "the index could not start");
-    const launch = JSON.parse(r.stdout);
-    const b = await process.run(launch.command, launch.args.concat(token), { cwd: at.root, timeout: 300000 });
-    if (b.code !== 0) throw new Error(b.stderr.trim().split("\n").pop() || "the index build failed");
-    return;
-  }
-  for (let i = 0; i < 240; i++) {
-    if (await is("reindex.done")) return;
-    await sleep(500);
-  }
-  throw new Error("the language servers did not finish the index within 120 s; see Plugins → Show Plugin Log");
+// ---- The folder's machine ----
+// workspace.stat answers null for a missing file and for a call that failed alike, so a dropped
+// SSH connection looks like a missing index. The folder itself is never missing: when it does
+// not answer either, the connection is gone.
+async function reachable(at: Place) {
+  try { return !!(await workspace.stat(at.root)); } catch (e) { return false; }
+}
+const LOST = "Lost the connection to ";
+function lost(at: Place) {
+  return new Error(LOST + (hostOf(at.root) || "the folder's machine") + ". Reconnect and run the command again.");
+}
+// What to say when reading or building the index failed with e.
+const failure = (what: string, e: unknown) => (message(e).startsWith(LOST) ? message(e) : what + message(e));
+
+// A file's text; null when it is missing. Throws when the read failed for another reason.
+async function read(file: string): Promise<string | null> {
+  try { return await workspace.readFile(file); } catch (e) { if (isMissing(e)) return null; throw e; }
 }
 
-// The parsed index files (by name) of the storage folder. When one is missing the index
-// is built first, with a progress spinner. null (after a message) when that fails.
-// A file is read again only when it changed: the larger ones are several MB.
-const parsed = new Map<string, { mtime: number; size: number; data: unknown }>();
-export async function indexFiles(at: Place, names: string[]): Promise<unknown[] | null> {
-  const stats = () => Promise.all(names.map((n) => workspace.stat(at.dir + "/" + n).catch(() => null)));
-  let st = await stats();
-  if (st.some((x) => !x)) {
+// The stats of files of the storage folder, null for a missing one. Throws when the machine
+// does not answer.
+async function stats(at: Place, names: string[]): Promise<Stat[]> {
+  const st = await Promise.all(names.map((n) => workspace.stat(at.dir + "/" + n).catch(() => null)));
+  if (st.some((x: Stat) => !x) && !(await reachable(at))) throw lost(at);
+  return st;
+}
+
+// Reads a file of the storage folder every 500 ms until ready(its text) answers a value, for ms
+// at most (then undefined). Three reads in a row that fail with the machine not answering end it.
+async function poll<T>(at: Place, name: string, ms: number, ready: (text: string | null) => T | undefined): Promise<T | undefined> {
+  let errors = 0;
+  for (const end = Date.now() + ms; Date.now() < end;) {
+    let text: string | null = null;
     try {
-      await window.progress("Building the index…", () => build(at));
+      text = await read(at.dir + "/" + name);
+      errors = 0;
     } catch (e) {
-      await window.fail("Building the index failed: " + String(e instanceof Error ? e.message : e));
-      return null;
+      if (await reachable(at)) errors = 0;
+      else if (++errors >= 3) throw lost(at);
     }
-    st = await stats();
+    const v = ready(text);
+    if (v !== undefined) return v;
+    await sleep(500);
   }
+  return undefined;
+}
+
+// ---- Building the index ----
+// Has the index built again from nothing, and waits for it. A command cannot send a language
+// server a message, so it writes a token to the storage folder's "reindex" file: every running
+// server answers in reindex.ack, rebuilds, writes the index files and then reindex.done
+// ("<token> ok" or "<token> fail <message>"). Mayoi starts a server when a file of its language
+// opens: when none was opened in this folder, or none answers within 10 s, the server's script
+// builds the index once on the folder's machine instead.
+// One build runs per storage folder at a time: callers during it share it, so no caller's token
+// is overwritten by another's.
+const builds = new Map<string, Promise<void>>();
+export function build(at: Place): Promise<void> {
+  let b = builds.get(at.dir);
+  if (!b) {
+    b = run(at);
+    builds.set(at.dir, b);
+    b.then(() => {}, () => {}).then(() => builds.delete(at.dir));
+  }
+  return b;
+}
+
+async function run(at: Place): Promise<void> {
+  const token = String(Date.now());
+  const t = timer();
+  let servers = serversLikely(openedLanguages(at.root), serverLanguages), answered = false;
   try {
-    return await Promise.all(names.map(async (n, i) => {
-      const file = at.dir + "/" + n, x = st[i], c = parsed.get(file);
-      if (!x) return [];
-      if (c && c.mtime === x.mtime && c.size === x.size) return c.data;
-      const data = JSON.parse(await workspace.readFile(file));
-      parsed.set(file, { mtime: x.mtime, size: x.size, data });
-      return data;
-    }));
+    await workspace.writeFile(at.dir + "/reindex", token);
   } catch (e) {
-    await window.fail("An index file could not be read; run Rebuild Index.");
+    if (!(await reachable(at))) throw lost(at);
+    servers = false; // no storage folder yet: no server ever ran here
+  }
+  if (servers) {
+    answered = !!(await window.progress("Waiting for the language servers…",
+      () => poll(at, "reindex.ack", 10000, (text) => (reaches(text, token) ? true : undefined))));
+    t.lap("ack");
+  }
+  if (!answered) {
+    await window.progress("Indexing the project…", async () => {
+      const input = JSON.stringify({ settings: settings.all() });
+      const r = await process.run("sh", ["-c", LAUNCHER, PREFIX, RESOLVER, "index"], { cwd: at.root, input, timeout: 60000 });
+      if (r.code !== 0) throw new Error(r.stderr.trim() || "the index could not start");
+      const launch = JSON.parse(r.stdout);
+      const b = await process.run(launch.command, launch.args.concat(token), { cwd: at.root, timeout: 300000 });
+      if (b.code !== 0) throw new Error(b.stderr.trim().split("\n").pop() || "the index build failed");
+    });
+    t.lap("build without a server");
+    console.log("index: " + t.text());
+    return;
+  }
+  const done = await window.progress("Indexing the project…", () => poll(at, "reindex.done", 120000, (text) => {
+    const d = parseDone(text);
+    return d && reaches(d.token, token) ? d : undefined;
+  }));
+  t.lap("build by the servers");
+  console.log("index: " + t.text());
+  if (!done) throw new Error("the language servers did not finish the index within 120 s; see Plugins → Show Plugin Log");
+  if (!done.ok) throw new Error((done.message || "the language servers could not build the index") + "; see Plugins → Show Plugin Log");
+}
+
+// ---- Reading the index files ----
+// What a command makes from an index file is kept while the file has the same mtime and size:
+// the file is not read again, and its items are not made again. The larger lists are dropped
+// first when they pass 40 MB of files in all.
+const made = fileCache(40 << 20);
+
+// The stats of index files, after building the index when one is missing (with progress in the
+// status bar). null after a message when that fails.
+export async function ensure(at: Place, names: string[], optional: string[] = []): Promise<Stat[] | null> {
+  try {
+    let st = await stats(at, names.concat(optional));
+    if (st.slice(0, names.length).some((x) => !x)) {
+      await build(at);
+      st = await stats(at, names.concat(optional));
+    }
+    return st;
+  } catch (e) {
+    await window.fail(failure("Building the index failed: ", e));
+    return null;
+  }
+}
+
+// What make gives for the parsed file name of the storage folder (st: its stat), kept under
+// name and as. make may answer a promise.
+async function load<T>(at: Place, name: string, st: Stat, as: string, make: (data: unknown) => T | Promise<T>): Promise<T> {
+  const file = at.dir + "/" + name, key = file + "\n" + as;
+  const kept = made.get(key, st);
+  if (kept !== undefined) return kept as T;
+  const t = timer();
+  const text = await workspace.readFile(file);
+  t.lap("read");
+  const data = JSON.parse(text);
+  t.lap("parse");
+  const value = await make(data);
+  t.lap("items");
+  if (st) made.set(key, st, value);
+  console.log("index: " + name + " (" + text.length + " characters): " + t.text());
+  return value;
+}
+
+// What to say when an index file could not be read.
+async function unreadable(at: Place, e: unknown) {
+  return isMissing(e) || (await reachable(at)) ? "An index file could not be read; run Rebuild Index." : message(lost(at));
+}
+
+type Source<T> = { name: string; as: string; make: (data: unknown) => T | Promise<T> };
+
+// What the sources make from their index files, in order; a missing file gives make(null).
+// The index is built first when a file is missing. null (after a message) when that fails.
+export async function indexFiles<T>(at: Place, sources: Source<T>[]): Promise<T[] | null> {
+  const st = await ensure(at, sources.map((s) => s.name));
+  if (!st) return null;
+  try {
+    return await Promise.all(sources.map((s, i) => (st[i] ? load(at, s.name, st[i], s.as, s.make) : s.make(null))));
+  } catch (e) {
+    await window.fail(await unreadable(at, e));
+    return null;
+  }
+}
+
+// The pick items of a large index file (base): read ready-made from the file the language
+// servers write next to it (ready: a JSON list of {label, description, detail}) when that one is
+// there and no older than base, else made here from base, in slices. null after a message.
+export async function largeItems(at: Place, base: string, ready: string, make: (data: unknown, pause: () => Promise<unknown>) => Promise<Item[]>): Promise<Item[] | null> {
+  const st = await ensure(at, [base], [ready]);
+  if (!st) return null;
+  try {
+    if (st[1] && st[0] && st[1].mtime >= st[0].mtime - 60000) return await load(at, ready, st[1], "items", (data) => data as Item[]);
+    return await load(at, base, st[0], "items", (data) => make(data, () => sleep(0)));
+  } catch (e) {
+    await window.fail(await unreadable(at, e));
     return null;
   }
 }
 
 // Rebuild Index: the language servers build their index again now, and Open File lists
-// the folder's files again.
+// the folder's files again. Each part shows its own progress in the status bar.
 export async function rebuildIndex() {
   const at = await storageDir("Rebuild Index");
   if (!at) return;
   try {
-    await window.progress("Rebuilding the index…", () => Promise.all([build(at), refreshFiles()]));
+    await Promise.all([build(at), refreshFiles()]);
     await window.notify("Index rebuilt.");
   } catch (e) {
-    await window.fail("Rebuild Index failed: " + String(e instanceof Error ? e.message : e));
+    await window.fail(failure("Rebuild Index failed: ", e));
   }
 }
 export const rebuildIndexCommand = commands.register(PREFIX + ".rebuildIndex", rebuildIndex);
 
 // Go to Route: the routes the language servers indexed (routes.json in the storage folder).
 // Exported for plugins built on this one, which may dispose of it when they replace it.
-export const goToRouteCommand = commands.register(PREFIX + ".goToRoute", async () => {
-  const at = await storageDir("Go to Route");
-  const read = at && (await indexFiles(at, ["routes.json"]));
-  if (!at || !read) return;
-  const items = (read[0] as Route[]).map((r) => ({
-    label: r.name,
-    description: (r.methods.length ? r.methods.join("|") + " " : "") + r.path,
-    detail: r.controller,
-    route: r,
-  }));
-  const it = await window.pick(items, { placeholder: "Go to a route by name or path" });
-  if (it) await workspace.open(it.route.file, { line: it.route.line + 1 });
-});
+export const goToRouteCommand = commands.register(PREFIX + ".goToRoute",
+  () => pickFrom("Go to Route", "routes.json", routeItems, "Go to a route by name or path"));
+
+// Opens a PHP file at the line that declares cls. The file opens first and the line is found in
+// the editor's text: one read of the file, not two.
+export async function openClass(file: string, cls: string) {
+  await workspace.open(file);
+  const ed = await editor.active();
+  const path = ed && ed.document.path;
+  if (!ed || !path || !(path === file || path.endsWith("/" + file))) return;
+  const line = declarationLine(await ed.document.text(), cls);
+  if (line > 1) await ed.reveal(line - 1);
+}
 
 // Go to Class: every class Composer's autoload reaches, project and vendor (classes.json in
-// the storage folder), by its full name; opens the file at the declaration.
+// the storage folder; classes.items.json holds it as pick items), by its full name; opens the
+// file at the declaration.
 export async function goToClass() {
   const at = await storageDir("Go to Class");
-  const read = at && (await indexFiles(at, ["classes.json"]));
-  if (!at || !read) return;
-  const it = await window.pick(classItems(read[0]), { placeholder: "Go to a PHP class by name or namespace" });
-  if (!it) return;
-  const src = await text(it.file.startsWith("/") ? it.file : at.root + "/" + it.file);
-  await workspace.open(it.file, { line: src === null ? 1 : declarationLine(src, it.label) });
+  if (!at) return;
+  const t = timer();
+  const items = await largeItems(at, "classes.json", "classes.items.json", classItems);
+  if (!items) return;
+  t.lap("list");
+  const picked = pickLarge(window, items, { placeholder: "Go to a PHP class by name or namespace" });
+  t.lap("hand-off");
+  console.log("Go to Class: " + items.length + " classes; " + t.text());
+  const it = await picked;
+  if (it && it.description) await openClass(it.description, it.label);
 }
 export const goToClassCommand = commands.register(PREFIX + ".goToClass", goToClass);
 
 // Go to Template: every Twig template by the name Twig loads it by (templates.json in the
 // storage folder). Go to Bundle: every bundle, opening its class (bundles.json).
 // Both are exported for plugins built on this one, which may dispose of them.
-async function pickFrom(what: string, name: string, items: (data: unknown) => { file: string }[], placeholder: string) {
+async function pickFrom(what: string, name: string, items: (data: unknown) => Located[], placeholder: string) {
   const at = await storageDir(what);
-  const read = at && (await indexFiles(at, [name]));
+  const read = at && (await indexFiles(at, [{ name, as: "items", make: items }]));
   if (!at || !read) return;
-  const it = await window.pick(items(read[0]), { placeholder });
-  if (it) await workspace.open(it.file, { line: 1 });
+  const it = await window.pick(read[0], { placeholder });
+  if (it) await workspace.open(it.file, { line: it.line + 1 });
 }
 export const goToTemplateCommand = commands.register(PREFIX + ".goToTemplate",
   () => pickFrom("Go to Template", "templates.json", templateItems, "Go to a Twig template by name"));

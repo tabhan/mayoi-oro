@@ -39,15 +39,17 @@ test("classes: every class file of the PSR-4 folders and the class map", async (
   const index = new Index(root);
   await index.build();
   const l = await classes.list(index);
-  const items = classItems(l);
-  const by = Object.fromEntries(items.map((i) => [i.label, i.file]));
+  const items = await classItems(l);
+  const by = Object.fromEntries(items.map((i) => [i.label, i.description]));
   assert.equal(by["App\\Service\\Newsletter"], "src/Service/Newsletter.php");
   assert.equal(by["App\\Controller\\Admin\\DashboardController"], "src/Controller/Admin/DashboardController.php");
   assert.equal(by["Acme\\DemoBundle\\Mailer\\Mailer"], "vendor/acme/demo-bundle/src/Mailer/Mailer.php");
   assert.equal(by["Composer\\InstalledVersions"], "vendor/composer/InstalledVersions.php", "from the class map");
   assert.ok(!items.some((i) => /transport/.test(i.label)), "Resources/config/transport.php is no class");
-  assert.equal(new Set(items.map((i) => i.file)).size, items.length, "each file once");
+  assert.equal(new Set(items.map((i) => i.description)).size, items.length, "each file once");
+  for (const i of items) assert.deepEqual(Object.keys(i), ["label", "description"], "a pick item and nothing more");
   assert.equal(classes.count(l), items.length);
+  assert.deepEqual(classes.items(l), items, "classes.items.json holds the picker's items as the plugin makes them");
 });
 
 test("classes: the declaration line of the picked class", () => {
@@ -59,9 +61,10 @@ test("classes: the declaration line of the picked class", () => {
 
 test("a running server writes classes.json and routes.json to the storage folder", async () => {
   const l = JSON.parse(await until(() => stored("classes.json")));
-  assert.ok(classItems(l).some((i) => i.label === "App\\Entity\\User"));
+  assert.ok((await classItems(l)).some((i) => i.label === "App\\Entity\\User"));
   await until(() => stored("routes.json"));
   assert.ok(!existsSync(join(root, STORAGE, "classes.lock")));
+  assert.deepEqual(JSON.parse(await until(() => stored("classes.items.json"))), await classItems(l));
 });
 
 test("Rebuild Index: a new token in the reindex file makes the server build everything again", async () => {
@@ -81,7 +84,7 @@ test("Rebuild Index: a new token in the reindex file makes the server build ever
   await until(() => stored("reindex.done") === "token-1");
   assert.equal(stored("reindex.ack"), "token-1");
   assert.deepEqual(places(root, await yaml.request("textDocument/definition", at)), ["src/Extra/Resources/config/services.yaml:2"]);
-  assert.ok(classItems(JSON.parse(stored("classes.json"))).some((i) => i.label === "App\\Extra\\Thing"), "classes.json is written again");
+  assert.ok((await classItems(JSON.parse(stored("classes.json")))).some((i) => i.label === "App\\Extra\\Thing"), "classes.json is written again");
   // An index file that was deleted comes back, though its content did not change.
   rmSync(join(root, STORAGE, "routes.json"));
   writeFileSync(join(root, STORAGE, "reindex"), "token-1b");
@@ -89,7 +92,7 @@ test("Rebuild Index: a new token in the reindex file makes the server build ever
   assert.ok(JSON.parse(stored("routes.json")).length > 0);
 });
 
-test("mode index: the resolver and the server build the index files without a language server", () => {
+test("mode index: the resolver and the server build the index files without a language server", async () => {
   const dir = fixtureRepo({ name: "symfony" });
   const r = spawnSync("sh", ["-c", LAUNCHER, "tabhan-symfony", RESOLVER, "index"], { cwd: dir, input: JSON.stringify({ settings: {} }), encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
@@ -99,8 +102,9 @@ test("mode index: the resolver and the server build the index files without a la
   assert.equal(b.status, 0, b.stderr);
   const read = (n) => readFileSync(join(dir, STORAGE, n), "utf8");
   assert.ok(JSON.parse(read("routes.json")).some((x) => x.name === "app_home"));
-  assert.ok(classItems(JSON.parse(read("classes.json"))).length > 5);
+  assert.ok((await classItems(JSON.parse(read("classes.json")))).length > 5);
   assert.equal(read("reindex.done"), "token-2");
+  assert.deepEqual(JSON.parse(read("classes.items.json")), await classItems(JSON.parse(read("classes.json"))));
 });
 
 test("mode html: a server for a platform's templates; it has no answers of its own", async () => {
