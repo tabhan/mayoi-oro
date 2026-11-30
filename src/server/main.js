@@ -35,10 +35,12 @@ function writeRoutes() {
         }
       }
       list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      const dir = path.dirname(process.argv[1] || ".");
+      try { if (platform.afterIndex) platform.afterIndex(index, dir); } catch (e) { log("afterIndex: " + (e && e.stack || e)); }
       const text = JSON.stringify(list);
       if (text === routesText) return;
       routesText = text;
-      const file = path.join(path.dirname(process.argv[1] || "."), "routes.json");
+      const file = path.join(dir, "routes.json");
       const tmp = file + "." + process.pid + ".tmp";
       fs.writeFileSync(tmp, text);
       fs.renameSync(tmp, file);

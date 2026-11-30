@@ -39,11 +39,9 @@ module.exports = {
   },
 
   extraFiles: all([grids.extraFiles, acls.extraFiles, assets.extraFiles]),
-  indexFile: (index, file, text) => {
-    symbols.watch(index);
-    return all([tags.indexFile, grids.indexFile, actions.indexFile, acls.indexFile, workflows.indexFile, nav.indexFile,
-      api.indexFile, layouts.indexFile, assets.indexFile])(index, file, text);
-  },
+  indexFile: all([tags.indexFile, grids.indexFile, actions.indexFile, acls.indexFile, workflows.indexFile, nav.indexFile,
+    api.indexFile, layouts.indexFile, assets.indexFile]),
+  afterIndex: symbols.afterIndex,
   usageFile: grids.usageFile,
   usages: all([grids.usages, actions.usages, acls.usages, workflows.usages, nav.usages]),
 

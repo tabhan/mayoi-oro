@@ -38,20 +38,11 @@ function write(index, dir, state) {
   return true;
 }
 
-// In a running server (its index has the onRoutes callback that writes routes.json), writes
-// oro.json after each rebuild of the index as well. Called for every indexed file; hooks once.
-function watch(index) {
-  if (index._oroSymbols || !index.onRoutes) return;
-  const state = { text: "", timer: null };
-  index._oroSymbols = state;
-  const routes = index.onRoutes;
-  index.onRoutes = () => {
-    routes();
-    clearTimeout(state.timer);
-    state.timer = setTimeout(() => {
-      try { write(index, path.dirname(process.argv[1] || "."), state); } catch (e) { index.log("cannot write oro.json: " + e.message); }
-    }, 1000);
-  };
+// After each index build in a running server (platform.afterIndex): writes oro.json to the
+// storage folder when its content changed.
+function afterIndex(index, dir) {
+  if (!index._oroSymbols) index._oroSymbols = { text: "", timer: null };
+  try { write(index, dir, index._oroSymbols); } catch (e) { index.log("cannot write oro.json: " + e.message); }
 }
 
-module.exports = { list, write, watch, KINDS };
+module.exports = { list, write, afterIndex, KINDS };
