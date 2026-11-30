@@ -1,0 +1,87 @@
+# tabhan-php
+
+A [Mayoi](https://github.com/sorrycc/Mayoi) plugin that adds PHP language support using the
+[Intelephense](https://intelephense.com) language server (free tier).
+
+You get Go to Definition (F12 or Ctrl/⌘-click on a class name, `use` statement, type, method or PHPDoc type),
+hover, completion with auto-import, references, diagnostics, document and workspace symbols, formatting and
+signature help. It works in local folders and in SSH folders.
+
+This is the first of three plugins. It does not need the other two:
+
+1. **tabhan-php** (this one): PHP
+2. [tabhan-symfony](https://github.com/tabhan/mayoi-symfony): Symfony (Twig, YAML service config, console). Needs tabhan-php.
+3. [tabhan-oro](https://github.com/tabhan/mayoi-oro): OroCommerce. Needs tabhan-php and tabhan-symfony.
+
+## Prerequisites
+
+Install these on **every machine where you open PHP folders**: your own machine, and each SSH host you open
+folders on. Intelephense runs where the files are.
+
+- Node.js 18 or later, with `node` on the `PATH`
+- Intelephense: `npm install -g intelephense`
+
+If Intelephense is missing, Mayoi shows `npm install -g intelephense` when you open a PHP file.
+
+## Install
+
+`mayoi plugin install` takes one plugin per call. Install them in this order:
+
+```sh
+mayoi plugin install tabhan/mayoi-php
+mayoi plugin install tabhan/mayoi-symfony
+mayoi plugin install tabhan/mayoi-oro
+```
+
+To update: `mayoi plugin update tabhan-php`. A plugin installed with `@v1.0.0` stays on that tag. Install
+without a tag to follow the main branch.
+
+## Settings
+
+Set these under `plugins.tabhan-php` in settings.json, or on the Plugins page of the settings window.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `path` | `intelephense` | The Intelephense program, by name or path |
+| `args` | `["--stdio"]` | Its arguments |
+| `licenceKey` | empty | Intelephense licence key. Empty uses the free tier |
+| `maxFileSize` | `5` | Largest PHP file that gets indexed, in MB (Intelephense's own default is 1) |
+| `phpVersion` | empty | PHP version to check against, such as `8.3.0`. Empty uses Intelephense's default |
+| `useGitignore` | `true` | Skip what Git ignores (`.gitignore` files, `.git/info/exclude`, global excludes), except the Composer vendor directory |
+| `excludes` | `[]` | More glob patterns to skip, such as `**/var/**` |
+| `storagePath` | `.mayoi/tabhan-php` | Where the index cache goes, relative to the project or absolute |
+| `autoExcludeCache` | `true` | Add the cache folder to `.git/info/exclude`, so Git ignores it |
+| `maxMemory` | `0` | Node heap limit for Intelephense, in MB. `0` keeps Node's default |
+
+The Composer vendor directory is always indexed, even when Git ignores it. It is read from
+`COMPOSER_VENDOR_DIR`, then from `config.vendor-dir` in `composer.json` (or in the file `COMPOSER` points to),
+and otherwise defaults to `vendor`. Intelephense's default excludes stay in place, including
+`**/vendor/**/{Tests,tests}/**`.
+
+The excludes are worked out when the server starts. After you change `.gitignore`, restart the server from
+**Plugins → Show Language Servers**.
+
+## How indexing works
+
+The first time you open a project, Intelephense parses every PHP file that is not excluded and writes an index
+to `.mayoi/tabhan-php/` in the project. Until that finishes, features that work within the current file are
+available, but cross-file features are incomplete. Later starts read the cache and only parse the files that
+changed. Mayoi tells the server when files change while you edit.
+
+Measured on an OroCommerce project: _to be filled in after the manual check_.
+
+## Free and paid features
+
+The free tier covers everything listed at the top. Rename, Go to Implementation, Go to Type Definition and code
+actions need an Intelephense licence. Set `licenceKey` and Mayoi offers them when the server supports them.
+
+## Development
+
+```sh
+npm test                 # manifest, resolver and Intelephense smoke tests (needs intelephense)
+node scripts/build.mjs   # embed src/resolve.js into plugin.json after editing it
+mayoi plugin dev         # load the plugin from this folder; it reloads on save
+```
+
+`src/resolve.js` is the language-server resolver. Mayoi runs it as `node -e` on the machine where the folder is,
+so it also runs on SSH hosts. Plugin errors are under **Plugins → Show Plugin Log**.

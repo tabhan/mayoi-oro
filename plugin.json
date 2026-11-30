@@ -1,0 +1,78 @@
+{
+  "name": "tabhan-php",
+  "displayName": "PHP (Intelephense)",
+  "version": "0.1.0",
+  "description": "Go to Definition, hover, completion, references, diagnostics, symbols and formatting in PHP files, with Intelephense",
+  "contributes": {
+    "settings": {
+      "path": {
+        "type": "string",
+        "default": "intelephense",
+        "description": "The Intelephense program, by name or path"
+      },
+      "args": {
+        "type": "array",
+        "default": [
+          "--stdio"
+        ],
+        "description": "Its arguments"
+      },
+      "licenceKey": {
+        "type": "string",
+        "default": "",
+        "description": "Intelephense licence key for premium features; empty uses the free tier"
+      },
+      "maxFileSize": {
+        "type": "number",
+        "default": 5,
+        "description": "Largest PHP file indexed, in MB"
+      },
+      "phpVersion": {
+        "type": "string",
+        "default": "",
+        "description": "PHP version to analyse against, as 8.3.0; empty uses Intelephense's default"
+      },
+      "useGitignore": {
+        "type": "boolean",
+        "default": true,
+        "description": "Do not index what Git ignores, except the Composer vendor directory"
+      },
+      "excludes": {
+        "type": "array",
+        "default": [],
+        "description": "More glob patterns not to index"
+      },
+      "storagePath": {
+        "type": "string",
+        "default": ".mayoi/tabhan-php",
+        "description": "Index cache folder, relative to the project or absolute"
+      },
+      "autoExcludeCache": {
+        "type": "boolean",
+        "default": true,
+        "description": "Add the index cache folder to .git/info/exclude"
+      },
+      "maxMemory": {
+        "type": "number",
+        "default": 0,
+        "description": "Node heap limit for the server, in MB; 0 keeps Node's default"
+      }
+    },
+    "languageServers": [
+      {
+        "id": "tabhan-php.intelephense",
+        "languages": [
+          "php"
+        ],
+        "resolve": {
+          "command": "node",
+          "args": [
+            "-e",
+            "// Mayoi language-server resolver for Intelephense.\n// Embedded into plugin.json by scripts/build.mjs and run as `node -e <this>` on\n// the workspace's machine (local or SSH host). Reads {root, settings} on stdin\n// and prints one JSON launch description. Must not contain a dollar sign\n// followed by a brace: Mayoi would substitute it as a setting reference.\nconst fs = require(\"fs\");\nconst path = require(\"path\");\nconst cp = require(\"child_process\");\n\n// Intelephense's own default files.exclude; ours replaces it, so keep these.\nconst DEFAULT_EXCLUDES = [\n  \"**/.git/**\", \"**/.svn/**\", \"**/.hg/**\", \"**/CVS/**\", \"**/.DS_Store/**\",\n  \"**/node_modules/**\", \"**/bower_components/**\", \"**/vendor/**/{Tests,tests}/**\",\n  \"**/.history/**\", \"**/vendor/**/vendor/**\",\n];\nconst NO_GIT_EXCLUDES = [\"var/cache/\", \"var/logs/\", \"public/bundles/\", \"public/media/\"];\nconst MAX_GIT_EXCLUDES = 2000;\n\nfunction git(root, args) {\n  try {\n    return cp.execFileSync(\"git\", [\"-C\", root].concat(args), {\n      encoding: \"utf8\", stdio: [\"ignore\", \"pipe\", \"ignore\"], timeout: 8000, maxBuffer: 64 << 20,\n    });\n  } catch (e) {\n    return null;\n  }\n}\n\nfunction trimSlashes(p) {\n  return p.replace(/^\\.\\//, \"\").replace(/\\/+$/, \"\");\n}\n\nfunction vendorDir(root, env) {\n  if (env.COMPOSER_VENDOR_DIR) return trimSlashes(env.COMPOSER_VENDOR_DIR);\n  try {\n    const file = path.resolve(root, env.COMPOSER || \"composer.json\");\n    const dir = (JSON.parse(fs.readFileSync(file, \"utf8\")).config || {})[\"vendor-dir\"];\n    if (typeof dir === \"string\" && dir) return trimSlashes(dir);\n  } catch (e) { /* no or unreadable composer.json */ }\n  return \"vendor\";\n}\n\nfunction isAncestorOrSame(dir, sub) {\n  return sub === dir || sub.startsWith(dir + \"/\");\n}\n\n// Paths relative to root that git ignores (directories end in \"/\"), minus the\n// vendor directory, anything inside it, and any directory that contains it.\nfunction gitIgnored(root, vendor) {\n  const out = git(root, [\"ls-files\", \"--others\", \"--ignored\", \"--exclude-standard\", \"--directory\", \"-z\"]);\n  if (out === null) return null;\n  const vendorRel = path.isAbsolute(vendor) ? path.relative(root, vendor) : vendor;\n  return out.split(\"\\0\").filter(Boolean).filter((p) => {\n    const dir = p.endsWith(\"/\");\n    if (!dir && !p.endsWith(\".php\")) return false;\n    const bare = trimSlashes(p);\n    return !isAncestorOrSame(vendorRel, bare) && !isAncestorOrSame(bare, vendorRel);\n  });\n}\n\nfunction toGlob(root, rel) {\n  const abs = path.join(root, rel).split(path.sep).join(\"/\").replace(/[\\\\[\\]{}()*?!]/g, \"\\\\$&\");\n  return rel.endsWith(\"/\") ? abs.replace(/\\/?$/, \"/**\") : abs;\n}\n\nfunction addCacheExclude(root, storage) {\n  const top = git(root, [\"rev-parse\", \"--show-toplevel\"]);\n  const out = git(root, [\"rev-parse\", \"--git-path\", \"info/exclude\"]);\n  if (top === null || out === null) return;\n  const rel = path.relative(fs.realpathSync(top.trim()), fs.realpathSync(storage));\n  if (!rel || rel.startsWith(\"..\") || path.isAbsolute(rel)) return;\n  const file = path.resolve(root, out.trim());\n  const line = \"/\" + rel.split(path.sep).join(\"/\") + \"/\";\n  let text = \"\";\n  try { text = fs.readFileSync(file, \"utf8\"); } catch (e) { /* not there yet */ }\n  if (text.split(/\\r?\\n/).includes(line)) return;\n  try {\n    fs.mkdirSync(path.dirname(file), { recursive: true });\n    fs.appendFileSync(file, (text && !text.endsWith(\"\\n\") ? \"\\n\" : \"\") + line + \"\\n\");\n  } catch (e) { /* read-only repository: leave it */ }\n}\n\nfunction resolve(input, env) {\n  const root = input.root;\n  const s = input.settings || {};\n  const opt = (k, d) => (s[k] === undefined || s[k] === null || s[k] === \"\" ? d : s[k]);\n\n  const program = opt(\"path\", \"intelephense\");\n  const args = opt(\"args\", [\"--stdio\"]);\n  const maxMemory = Number(opt(\"maxMemory\", 0));\n  const launchEnv = {};\n  if (maxMemory > 0) {\n    launchEnv.NODE_OPTIONS = ((env.NODE_OPTIONS || \"\") + \" --max-old-space-size=\" + Math.floor(maxMemory)).trim();\n  }\n\n  const storage = path.resolve(root, opt(\"storagePath\", \".mayoi/tabhan-php\"));\n  try { fs.mkdirSync(storage, { recursive: true }); } catch (e) { /* server reports it */ }\n  if (opt(\"autoExcludeCache\", true)) addCacheExclude(root, storage);\n\n  let exclude = DEFAULT_EXCLUDES.slice();\n  if (opt(\"useGitignore\", true)) {\n    const vendor = vendorDir(root, env);\n    const ignored = gitIgnored(root, vendor);\n    const rels = ignored === null ? NO_GIT_EXCLUDES : ignored.slice(0, MAX_GIT_EXCLUDES);\n    exclude = exclude.concat(rels.map((r) => toGlob(root, r)));\n  }\n  exclude = exclude.concat(opt(\"excludes\", []));\n\n  const initializationOptions = { storagePath: storage };\n  const licenceKey = opt(\"licenceKey\", \"\");\n  if (licenceKey) initializationOptions.licenceKey = licenceKey;\n\n  const intelephense = {\n    files: { maxSize: Math.round(Number(opt(\"maxFileSize\", 5)) * 1000000), exclude },\n  };\n  const phpVersion = opt(\"phpVersion\", \"\");\n  if (phpVersion) intelephense.environment = { phpVersion };\n\n  const result = { command: program, args, initializationOptions, configuration: { intelephense } };\n  if (launchEnv.NODE_OPTIONS) result.env = launchEnv;\n  return result;\n}\n\nif (require.main !== module && __filename !== \"[eval]\") {\n  module.exports = { resolve, vendorDir, gitIgnored };\n} else {\n  let data = \"\";\n  process.stdin.setEncoding(\"utf8\");\n  process.stdin.on(\"data\", (c) => { data += c; });\n  process.stdin.on(\"end\", () => {\n    process.stdout.write(JSON.stringify(resolve(JSON.parse(data || \"{}\"), process.env)));\n  });\n}\n"
+          ]
+        },
+        "install": "npm install -g intelephense"
+      }
+    ]
+  }
+}

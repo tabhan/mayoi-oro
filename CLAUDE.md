@@ -5,14 +5,24 @@ formatting through the **Intelephense** language server.
 
 ## Scope
 
-- A `plugin.json` declaring a language server for `php`, modeled on `/opt/projects/mayoi/plugins/basedpyright`.
-- Command `intelephense --stdio`; install hint `npm install -g intelephense`.
-- Settings: `path` (program name or path), `args`, optional `licenceKey` passed as the
-  `initializationOptions.licenceKey` for users who buy a licence. Also expose useful Intelephense settings such as
-  `files.maxSize` and `environment.phpVersion` if the manifest can map them to server settings.
+Decided requirements (see README for user-facing detail):
+
+- Plugin name `tabhan-php` (repo stays `mayoi-php`); sibling plugins are `tabhan-symfony`, `tabhan-oro`.
+- Language server for `php` via `resolve` running `node -e <src/resolve.js>` (embedded into `plugin.json` by
+  `scripts/build.mjs`). Not `localResolve`: it does not run on SSH folders, and remote must work.
+- Install hint `npm install -g intelephense`. No bundling, no auto-install.
+- Settings: `path`, `args`, `licenceKey` (initializationOptions), `maxFileSize` (MB, default 5), `phpVersion`,
+  `useGitignore`, `excludes`, `storagePath`, `autoExcludeCache`, `maxMemory`. Server settings go through the
+  resolver's `configuration` (answers `workspace/configuration`).
+- Excludes: Intelephense defaults + what git ignores (`git ls-files --others --ignored --exclude-standard
+  --directory`) + user `excludes`. The Composer vendor dir (`COMPOSER_VENDOR_DIR`, `config.vendor-dir`, `vendor`)
+  is never excluded. No composer-autoload mode.
+- Index cache in `<root>/.mayoi/tabhan-php/`, added once to the git exclude file (`git rev-parse --git-path
+  info/exclude`). Never `.mayoi/plugins/` (reserved by Mayoi for project plugins).
 - Free tier only by default. Free: completion, hover, definition, references, diagnostics, symbols, formatting,
   signature help. Paid (do not rely on): rename, go to implementation/type definition, code actions.
 - Not in scope: Symfony, Twig, YAML, Oro (later plugins).
+- Tests: `npm test` (manifest, resolver, Intelephense smoke). Editor behaviour is checked manually by the user.
 
 ## Done when
 
