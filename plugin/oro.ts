@@ -5,9 +5,15 @@ import { PREFIX } from "./id.mjs";
 
 type OroSymbol = { type: string; name: string; file: string; line: number };
 
-// Go to Oro Definition: the datagrids, operations, action groups, ACL resources, workflows, menus
-// and JS modules the language servers indexed (oro.json in the storage folder). A first box
-// picks the type (or all of them; the last choice comes first), a second one the definition.
+type Route = { name: string; path: string; methods: string[]; controller: string; file: string; line: number };
+
+// Go to Oro Definition: one entry point for everything the plugin can search. A first box picks
+// what to search (the last choice comes first, so Enter repeats it):
+// - All types, or one of the Oro definitions the language servers indexed (oro.json in the
+//   storage folder: datagrids, operations, action groups, ACL resources, workflows, menus, JS
+//   modules) or the routes (routes.json);
+// - File (incl. vendor), which runs Open File (incl. vendor).
+// A second box lists the definitions of that type.
 commands.register(PREFIX + ".goToOroSymbol", async () => {
   const root = await workspace.root();
   if (!root) return;
@@ -16,27 +22,38 @@ commands.register(PREFIX + ".goToOroSymbol", async () => {
     await window.notify("Go to Oro Definition needs a storagePath relative to the project in SSH folders.");
     return;
   }
-  const file = (storageDir.startsWith("/") ? storageDir : root + "/" + storageDir) + "/oro.json";
-  let symbols: OroSymbol[];
-  try {
-    symbols = JSON.parse(await workspace.readFile(file));
-  } catch (e) {
-    await window.notify("No Oro definitions yet: open a PHP, YAML or XML file of the project so that the index starts, then try again.");
-    return;
-  }
-  const ALL = "All types";
+  const dir = storageDir.startsWith("/") ? storageDir : root + "/" + storageDir;
+  const read = async <T>(name: string): Promise<T[]> => {
+    try { return JSON.parse(await workspace.readFile(dir + "/" + name)); } catch (e) { return []; }
+  };
+  const symbols = (await read<OroSymbol>("oro.json")).map((s) => ({
+    type: s.type, label: s.name, description: s.type, detail: s.file + ":" + (s.line + 1), file: s.file, line: s.line,
+  }));
+  const routes = (await read<Route>("routes.json")).map((r) => ({
+    type: "route", label: r.name, description: "route " + (r.methods.length ? r.methods.join("|") + " " : "") + r.path,
+    detail: r.controller || r.file + ":" + (r.line + 1), file: r.file, line: r.line,
+  }));
+  const all = symbols.concat(routes);
+
+  const ALL = "All types", FILES = "File (incl. vendor)";
   const counts = new Map<string, number>();
-  for (const s of symbols) counts.set(s.type, (counts.get(s.type) || 0) + 1);
+  for (const s of all) counts.set(s.type, (counts.get(s.type) || 0) + 1);
+  const types = [ALL, ...[...counts.keys()].sort(), FILES];
   const last = storage.get<string>("oroSymbolType", { folder: true });
-  const types = [ALL, ...[...counts.keys()].sort()];
   if (last && types.includes(last)) types.sort((a, b) => (a === last ? -1 : b === last ? 1 : 0));
-  const kind = await window.pick(
-    types.map((t) => ({ label: t, description: String(t === ALL ? symbols.length : counts.get(t)), type: t })),
-    { placeholder: "Go to Oro Definition: which type?" });
+  const kind = await window.pick(types.map((t) => ({
+    label: t,
+    description: t === FILES ? "Open File (incl. vendor)" : String(t === ALL ? all.length : counts.get(t)),
+    type: t,
+  })), { placeholder: "Search what? (Enter repeats the last choice)" });
   if (!kind) return;
   storage.set("oroSymbolType", kind.type, { folder: true });
-  const shown = kind.type === ALL ? symbols : symbols.filter((s) => s.type === kind.type);
-  const items = shown.map((s) => ({ label: s.name, description: s.type, detail: s.file + ":" + (s.line + 1), symbol: s }));
-  const it = await window.pick(items, { placeholder: kind.type === ALL ? "Go to an Oro definition by name" : "Go to a " + kind.type + " by name" });
-  if (it) await workspace.open(it.symbol.file, { line: it.symbol.line + 1 });
+  if (kind.type === FILES) { await commands.run(PREFIX + ".openFile"); return; }
+  if (!all.length) {
+    await window.notify("Nothing indexed yet: open a PHP, YAML or XML file of the project so that the index starts, then try again.");
+    return;
+  }
+  const items = kind.type === ALL ? all : all.filter((s) => s.type === kind.type);
+  const it = await window.pick(items, { placeholder: kind.type === ALL ? "Go to a definition or route by name" : "Go to a " + kind.type + " by name" });
+  if (it) await workspace.open(it.file, { line: it.line + 1 });
 });

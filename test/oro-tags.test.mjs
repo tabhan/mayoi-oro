@@ -181,6 +181,8 @@ test("manifest: Go to Oro Definition command, shortcut and entry file", () => {
   const src = readFileSync(join(repo, manifest.main), "utf8");
   assert.match(src, /^import "\.\/symfony\.ts";$/m);
   assert.match(src, /commands\.register\(PREFIX \+ "\.goToOroSymbol"/);
-  assert.match(src, /"\/oro\.json"/);
+  assert.match(src, /"oro\.json"/);
+  assert.match(src, /"routes\.json"/);
+  assert.match(src, /commands\.run\(PREFIX \+ "\.openFile"\)/);
   assert.match(readFileSync(join(repo, "plugin/symfony.ts"), "utf8"), /^import "\.\/main\.ts";$/m);
 });
