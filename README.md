@@ -59,7 +59,7 @@ versions. Other choices:
 | **Hover** | Rest the pointer on the name, or ⌘K ⌘I | Rest the pointer on the name, or Ctrl+K Ctrl+I |
 | **Find References** | ⇧F12 | Shift+F12 |
 | **Go Back** / **Go Forward** | ⌃- / ⌃⇧- | Alt+Left / Alt+Right |
-| **Go to Oro Definition** | ⌥⌘O | Ctrl+Alt+O |
+| **Go to Oro Definition** | ⌥⌘G | Ctrl+Alt+G |
 | **Go to Route** | ⌥⌘R | Ctrl+Alt+R |
 | **Open File (incl. vendor)** | ⌥⌘P | Ctrl+Alt+P |
 | **Toggle Twig Comment** | ⌥⌘/ | Ctrl+Alt+/ |
@@ -736,7 +736,7 @@ A picker over the Oro definitions of the project and its vendor bundles: datagri
 resources, workflows and menus. Each row shows the name, the type, and the file and line. Choosing a row opens the
 definition.
 
-Press **⌥⌘O** (Option-Command-O) on Mac or **Ctrl+Alt+O** on Windows / Linux, or run **Go to Oro Definition** from
+Press **⌥⌘G** (Option-Command-G) on Mac or **Ctrl+Alt+G** on Windows / Linux, or run **Go to Oro Definition** from
 the command palette.
 
 Type part of a name to narrow the list: `shopping` shows the shopping list grids, operations and ACL resources

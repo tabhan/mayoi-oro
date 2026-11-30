@@ -52,8 +52,8 @@
         "command": "tabhan-oro.toggleTwigComment"
       },
       {
-        "key": "ctrl+alt+o",
-        "mac": "cmd+alt+o",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
         "command": "tabhan-oro.goToOroSymbol"
       }
     ],

@@ -166,7 +166,7 @@ test("manifest: Go to Oro Definition command, shortcut and entry file", () => {
   const manifest = JSON.parse(readFileSync(join(repo, "plugin.json"), "utf8"));
   const id = manifest.name + ".goToOroSymbol";
   assert.deepEqual(manifest.contributes.commands.find((c) => c.id === id), { id, title: "Go to Oro Definition", "title:zh-Hans": "跳转到 Oro 定义" });
-  assert.deepEqual(manifest.contributes.keybindings.filter((k) => k.command === id), [{ key: "ctrl+alt+o", mac: "cmd+alt+o", command: id }]);
+  assert.deepEqual(manifest.contributes.keybindings.filter((k) => k.command === id), [{ key: "ctrl+alt+g", mac: "cmd+alt+g", command: id }]);
   for (const f of ["key", "mac"]) {
     const keys = manifest.contributes.keybindings.map((k) => k[f]);
     assert.equal(new Set(keys).size, keys.length, "each shortcut once");
