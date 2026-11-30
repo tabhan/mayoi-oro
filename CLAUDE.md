@@ -11,7 +11,7 @@ Symfony features, so users install this plugin alone, never together with tabhan
   in front of Intelephense; the `yaml` and `xml` servers are our own.
 - Forks of this plugin (e.g. tabhan-oro) change only: `plugin.json` (name, ids), `plugin/id.mjs` (PREFIX) and
   `src/server/platform.js` (extension hooks, all optional and documented in the file: `loaderFiles`, `extraFiles`,
-  `indexFile`, `usageFile`, `usageDirs`, `usages`, `target`, `definitions`, `references`, `hover`, `hoverMore`,
+  `indexFile`, `usageFile`, `usageIndexed`, `usageDirs`, `usages`, `target`, `definitions`, `references`, `hover`, `hoverMore`,
   `referencesMore`, `jsModule`). The plugin
   name flows from plugin.json into the resolver (PLUGIN_NAME), storage folder and server logs.
 - Pull tabhan-php changes with `git fetch upstream && git merge upstream/develop`; keep shared files close to

@@ -12,9 +12,11 @@ module.exports = {
   // imp is {resource, kind (the import's type), prefix, namePrefix, file}.
   loaderFiles(index, imp) { void index; void imp; return []; },
 
-  // Called in a running server about a second after the index (re)builds, with
-  // the storage folder: a place to write side files a plugin command reads.
-  afterIndex(index, dir) { void index; void dir; },
+  // Called about a second after the index changed, in the one server of a folder that writes
+  // the side files, with the storage folder: a place to write files a plugin command reads.
+  // May be async and should not block: it runs beside the requests. force: write everything
+  // again (Rebuild Index). index.platformGen(kind) tells whether a kind's entries changed.
+  afterIndex(index, dir, force) { void index; void dir; void force; },
 
   // More files to index, as absolute paths (config files outside the config
   // folders). discovered is {bundles, files}.
@@ -29,12 +31,18 @@ module.exports = {
   // beyond *.twig and *.php.
   usageFile(file) { void file; return false; },
 
+  // Whether the usage scan also reads this indexed config file (the indexed PHP files it
+  // reads anyway): a platform's names in the values of config files.
+  usageIndexed(file) { void file; return false; },
+
   // More folders the usage scan walks (it reads their *.twig, *.php and usageFile files),
   // beyond the template folders and the project's src/.
   usageDirs(index) { void index; return []; },
 
   // Usages in a file of the usage scan: [{type, id, line, character, length}].
-  // They join index.usages().list next to templates and routes.
+  // They join index.usages().list next to templates and routes; index.usages().of(type, id)
+  // lists those of one name. The scan keeps them per file until the file changes, or until
+  // the names the index defines change (index.namesGen): they may depend on those names only.
   usages(index, text, file) { void index; void text; void file; return []; },
 
   // The target under the cursor, after the default logic: lang is yaml, xml,
