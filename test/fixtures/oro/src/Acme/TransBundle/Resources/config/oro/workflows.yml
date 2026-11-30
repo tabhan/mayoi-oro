@@ -1,0 +1,6 @@
+workflows:
+    acme_trans_flow:
+        entity: Acme\TransBundle\Provider\Labels
+        steps:
+            start:
+                label: acme.trans.shared.title

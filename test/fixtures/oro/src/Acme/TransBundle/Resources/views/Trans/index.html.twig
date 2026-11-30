@@ -1,0 +1,5 @@
+<h1>{{ 'acme.trans.nested.label'|trans }}</h1>
+<p>{{ 'acme.trans.shared.title'|trans({}, 'validators') }}</p>
+<p>{{ "acme.trans.shared.title"|trans({'%a%': max(1, 2), 'b': 'x,y'}) }}</p>
+<p>{% trans %}acme.trans.half.label{% endtrans %}</p>
+<p>{{ 'acme.trans.not.a.key'|trans }}</p>

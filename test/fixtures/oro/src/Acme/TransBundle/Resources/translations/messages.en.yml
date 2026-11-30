@@ -1,0 +1,17 @@
+acme:
+    trans:
+        nested:
+            label: Nested label
+        "quoted.key": 'Quoted ''value'''
+        block: |
+            First line
+            Second line
+        folded: >
+            Folded
+            text
+    trans.mixed:
+        label: Mixed label
+acme.trans.dotted.label: Dotted label
+acme.trans:
+    half.label: Half label
+    shared.title: Messages title

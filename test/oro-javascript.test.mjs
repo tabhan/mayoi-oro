@@ -76,3 +76,13 @@ test("routing.generate() opens the route; other strings are not guessed", async 
   assert.deepEqual(await def(VIEW, "'acme-shop-grid'"), []);
   assert.equal(await c.request("textDocument/hover", c.at(VIEW, "'acme-shop-grid'", 3)), null);
 });
+
+test("an imported Oro module's name opens its declaration, a member its definition there", async () => {
+  const NUM = PUB + "/js/validator/number.js", SETTINGS = PUB + "/js/locale-settings.js";
+  c.open(NUM, "javascript");
+  assert.deepEqual(await def(NUM, "localeSettings.getNumberFormats", 3), [SETTINGS + ":6"], "const localeSettings = {, behind export default");
+  assert.deepEqual(await def(NUM, "getNumberFormats('decimal')", 3), [SETTINGS + ":15"]);
+  assert.deepEqual(await def(NUM, "new BannerView", 6), [VIEW + ":10"], "export default {...}");
+  const h = await c.request("textDocument/hover", c.at(NUM, "getNumberFormats('decimal')", 3));
+  assert.equal(h.contents.value, "**module** `acmetheme/js/locale-settings` · `getNumberFormats` — `" + SETTINGS + ":15`\n```javascript\ngetNumberFormats: function(style) {\n```");
+});

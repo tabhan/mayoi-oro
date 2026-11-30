@@ -1,0 +1,6 @@
+oro_translation:
+    js_translation:
+        domains:
+            - jsmessages
+            - validators
+            - workflows

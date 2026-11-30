@@ -12,8 +12,8 @@ It includes everything of [tabhan-symfony](https://github.com/tabhan/mayoi-symfo
 tabhan-php**: Mayoi runs one language server per language, and each of the three brings one for PHP.
 
 **Contents:** [Install](#install) · [Shortcuts](#shortcuts) · [What you can click](#what-you-can-click) ·
-[PHP](#php) · [Symfony](#symfony) · [OroCommerce](#orocommerce) · [JavaScript](#javascript) ·
-[Open files in vendor](#open-files-in-vendor) ·
+[PHP](#php) · [Symfony](#symfony) · [OroCommerce](#orocommerce) · [Translations](#translations) ·
+[JavaScript](#javascript) · [Rebuild Index](#rebuild-index) · [Open files in vendor](#open-files-in-vendor) ·
 [Limitations](#limitations) · [Settings](#settings) · [How indexing works](#how-indexing-works) ·
 [Development](#development)
 
@@ -43,9 +43,20 @@ If one of them is missing, the plugin still starts, but that language is half se
 | Intelephense | Oro and Symfony names in PHP strings | Everything else in PHP files: classes, methods, types, hover, references, problems |
 | typescript-language-server | JS module names, translations, `routing.generate()` | Everything else in JS files: variables, functions, members, hover, references, problems |
 
-Mayoi shows the `npm install` hint for a missing Intelephense when you open a PHP file; for a missing
-typescript-language-server it does not (the plugin's log says so), so install both up front. After installing,
-restart the servers from **Plugins → Show Language Servers**, or reopen the folder.
+**The plugin offers to install what is missing.** When a folder opens, it looks for both servers on the folder's
+machine, where the servers would look: in the folder of the `node` it finds (nvm, volta, fnm and asdf included),
+then on the `PATH`. If one is not there, a notification says so, for example "Intelephense and
+typescript-language-server are not installed on devbox. PHP and JavaScript support needs them.", with an
+**Install** button. The button runs `npm install -g` with the missing packages on that machine (the SSH host for a
+remote folder), shows a spinner while npm runs, and shows npm's error if it fails. Afterwards, restart the servers
+from **Plugins → Show Language Servers** (the notification opens that list), or reopen the folder: a plugin cannot
+restart a language server itself.
+
+- The notification comes once per folder for the same missing servers; dismissing it, or letting it pass, does not
+  bring it back. **Install Missing Language Servers** in the command palette checks again at any time.
+- With the `path` or `javascriptPath` setting naming another program or path, the plugin checks that one and only
+  reports it missing. It never installs over your own choice.
+- Without npm on that machine, the notification shows the command to run instead.
 
 ### Install the plugin
 
@@ -76,12 +87,14 @@ versions. Other choices:
 | **Hover** | Rest the pointer on the name, or ⌘K ⌘I | Rest the pointer on the name, or Ctrl+K Ctrl+I |
 | **Find References** | ⇧F12 | Shift+F12 |
 | **Go Back** / **Go Forward** | ⌃- / ⌃⇧- | Alt+Left / Alt+Right |
-| **Go to Oro Definition**: search definitions, routes, JS modules and files (vendor included) | ⌘; | Ctrl+; |
+| **Go to Oro Definition**: search definitions, routes, JS modules, PHP classes, translations and files (vendor included) | ⌘; | Ctrl+; |
+| **Rebuild Index**: read the project again now | ⇧⌘; | Ctrl+Shift+; |
 | **Toggle Twig Comment** | ⌥⌘/ | Ctrl+Alt+/ |
 | Command palette | ⇧⌘P | Ctrl+Shift+P |
 
 Go to Definition, Show Hover, Find References, Go Back and Go Forward are Mayoi's own commands, also in the **Go**
-menu. The other five are this plugin's commands; each is in the command palette under the name shown.
+menu. Go to Oro Definition, Rebuild Index and Toggle Twig Comment are this plugin's commands; each is in the command
+palette under the name shown.
 
 Two rules hold everywhere below:
 
@@ -117,11 +130,14 @@ lines not needed for the example are left out.
 | Layout updates, `theme.yml`, block themes | Import, block id, `blockType`, theme, `{% block _x_widget %}` | Import folder, where the block is added, block type class, `theme.yml` | [Layouts](docs/layouts.md) |
 | `jsmodules.yml`, `assets.yml`, Twig | JS module name, `bundles/...` path | The JS, SCSS or image file | [JS modules](docs/layouts.md#js-modules-and-assets) |
 | JavaScript files | Module name in `import`, `require()`, `define([...])`; `routing.generate('route')` | The module's file; the route | [JavaScript](#javascript) |
+| JavaScript files | An imported name (`localeSettings`) and a member of it (`.getNumberFormats`) | The declaration in the module's file | [JavaScript](#javascript) |
+| YAML, Twig, PHP, JavaScript, HTML templates | A translation key: `label: oro.user.first_name.label`, `'key'\|trans`, `->trans('key')`, `__('key')` | The key's line in the translation file, every locale | [Translations](#translations) |
+| `Resources/translations/*.yml` | A key | The places that use it | [Translations](#translations) |
 | `system_configuration.yml`, `oro_config_value()`, `->get()` | Field, group | The field, the group, its uses | [System configuration](#system-configuration) |
 | `features.yml`, `feature_enabled()` | Feature, toggle, and each listed item | The feature, the field, the route, grid, operation, workflow | [Features](#features) |
 | `placeholders.yml`, `{% placeholder %}` | Placeholder, item, `applicable` | Placeholder, item, service and method | [Placeholders](#placeholders) |
 | `search.yml`, `processes.yml`, `dashboards.yml`, ... | Classes, routes, templates, names | What they name | [Other config files](#other-config-files) |
-| Anywhere | **Go to Oro Definition** | A picker over grids, operations, ACLs, workflows, menus | [Picker](#go-to-oro-definition) |
+| Anywhere | **Go to Oro Definition** | A picker over grids, operations, ACLs, workflows, menus, routes, JS modules, PHP classes and translations | [Picker](#go-to-oro-definition) |
 
 ## PHP
 
@@ -744,21 +760,131 @@ datagrids:
 - The one-line form works too: `name: { type: string, data_name: p.name }`.
 - **Hover** shows the kind of type, the class, the service id and where the tag is.
 
+### Translations
+
+A translation key opens the line that defines it. The plugin reads every bundle's
+`Resources/translations/<domain>.<locale>.yml` and the project's `translations/` folder: 26,300 English keys and
+2,200 in other locales, from 457 files, on an OroCommerce 7.0 project.
+
+```yaml
+# platform/UserBundle/Resources/config/oro/navigation.yml
+navigation:
+    menu_config:
+        items:
+            users_management:
+                label:    'oro.user.menu.users_management.label'   # ← messages.en.yml, line 61
+
+# platform/UserBundle/Resources/config/oro/datagrids.yml
+            columns:
+                firstName:
+                    label:         oro.user.first_name.label       # ← messages.en.yml, line 114
+```
+
+```yaml
+# platform/UserBundle/Resources/translations/messages.en.yml
+oro:
+    user:
+        menu:
+            users_management.label: User Management     # line 61: the cursor lands on "label"
+        first_name:
+            label:                          First name  # line 114
+```
+
+Click the key in the config file: the translation file opens on the key's line, with the cursor on the last part
+of the key. A key translated in several locales or bundles gives a list, the `en` files first. **Hover** shows the
+text of each locale with its domain, without leaving the file:
+
+> **translation** `oro.user.menu.users_management.label`
+> - `en` messages: “User Management” — `vendor/oro/platform/src/Oro/Bundle/UserBundle/Resources/translations/messages.en.yml:61`
+
+The same works wherever a string is a known key:
+
+```twig
+{# platform/UserBundle/Resources/views/User/update.html.twig #}
+            'indexLabel': 'oro.user.entity_plural_label'|trans,    {# ← messages.en.yml, line 88 #}
+```
+
+```php
+// platform/UserBundle/Controller/ResetController.php
+                $translator->trans('oro.user.password.force_reset.success.message', ['%email%' => $user->getEmail()])
+                                                           // ← messages.en.yml, line 169
+```
+
+```js
+// platform/DataGridBundle/Resources/public/js/datagrid/grid.js
+                    label: __('oro.datagrid.extension.export.label'),   // ← DataGridBundle jsmessages.en.yml, line 58
+```
+
+```html
+<!-- platform/DataGridBundle/Resources/public/templates/datagrid-settings/datagrid-settings-collection.html -->
+            <th><span><%- _.__('oro.datagrid.settings.column.name') %></span></th>
+                                                           <!-- ← DataGridBundle jsmessages.en.yml, line 115 -->
+```
+
+Where keys are recognised:
+
+| File | Places |
+| --- | --- |
+| YAML and XML config | Any value: `label`, `description`, `title`, `tooltip`, `placeholder`, `entityHint`, `message` and the rest, in datagrids, actions, workflows, navigation, system configuration, API, layouts, forms and validation |
+| Twig | `'key'\|trans`, with or without arguments and domain; `{% trans %}key{% endtrans %}` on one line; any other quoted string that is a key |
+| PHP | `->trans('key')`, array options (`'label' => 'key'`), attribute arguments (`#[ConfigField(defaultValues: ['entity' => ['label' => 'key']])]`), constraint messages; any quoted string that is a key |
+| JavaScript | `__('key')` and `_.__('key')`, the translator of `orotranslation/js/translator`. This works without typescript-language-server |
+| HTML templates | Underscore templates (`Resources/public/templates/**/*.html` and others): `<%- _.__('key') %>`, `<%= __('key') %>` |
+
+A string counts only when it is a key some translation file defines, and only when nothing else claims it: a
+service id, a route, a datagrid, an operation, an ACL resource, a workflow or a config field keeps its meaning.
+
+**Keys in the translation files.** Oro's files nest keys, write them with dots, or mix both, and all three name the
+same key:
+
+```yaml
+oro:
+    user:
+        first_name:
+            label: First name          # oro.user.first_name.label
+oro.user.first_name.label: First name  # the same key
+oro:
+    user.first_name:
+        label: First name              # the same key
+```
+
+Quoted keys and block texts (`|`, `>`) are read too. In a translation file, click a key: you get the list of its
+definitions (all locales and domains) and its uses in config files, Twig templates, the project's PHP, and the
+JavaScript and HTML templates of the bundles.
+
+**Domains.** A key is looked up in the domain its place translates in. When that domain does not have the key, every
+domain is used, so the click still goes somewhere.
+
+| Place | Domain |
+| --- | --- |
+| Twig `\|trans` | `messages`; the domain argument when given (`\|trans({}, 'validators')`); `{% trans_default_domain 'x' %}` above it; `{% trans from 'x' %}` |
+| PHP `->trans('key', [...], 'domain')` | The third argument, else `messages` |
+| Constraint messages (`message:` options, constraint classes, `validation.yml`) | `validators` |
+| Workflow files (`workflows.yml` and the files under `workflows/`) | `workflows` |
+| Other config: datagrids, navigation, actions, system configuration, API, layouts | `messages` |
+| JavaScript and HTML templates | The JavaScript domains: `oro_translation.js_translation.domains` as the bundles' `app.yml` and the project's config set it, else Oro's default, `jsmessages` and `validators` |
+
+In OroCommerce 7.0 no bundle changes the JavaScript domains, so they are `jsmessages` and `validators`; `workflows`
+is not among them unless your configuration adds it.
+
+**Search.** [Go to Oro Definition](#go-to-oro-definition) has a **translation** type that searches keys and texts.
+
 ### Go to Oro Definition
 
-A picker over the Oro definitions of the project and its vendor bundles: datagrids, operations, action groups, ACL
-resources, workflows, menus and JS modules. Each row shows the name, the type, and the file and line. Choosing a row opens the
-definition.
+A picker over everything the plugin indexes in the project and its vendor bundles. Each row shows the name, the
+type, and the file and line. Choosing a row opens the definition.
 
 Press **⌘;** (Command-Semicolon) on Mac or **Ctrl+;** on Windows / Linux, or run **Go to Oro Definition** from
 the command palette.
 
-It is the one shortcut for every search the plugin offers. A first list asks what to search, each with its count:
+It is the one shortcut for every search the plugin offers. A first list asks what to search:
 
 | Choice | Second list |
 | --- | --- |
 | **All types** | every Oro definition and every route together |
 | ACL, action group, datagrid, JS module, menu, operation, route, workflow | only that type |
+| **PHP class** | every class, interface, trait and enum of the project and the vendor directory |
+| **translation** | every translation key with its text |
 | **File (incl. vendor)** | every file of the project, vendor included |
 
 The choice you made last comes first, so ⌘; then Enter repeats it.
@@ -766,12 +892,29 @@ The choice you made last comes first, so ⌘; then Enter repeats it.
 Type part of a name to narrow the list: `shopping` shows the shopping list grids, operations and ACL resources
 together.
 
+**PHP class** lists what Composer's autoload reaches: the PSR-4 and PSR-0 folders and the class map, 104,000
+classes on an OroCommerce 7.0 project. The row is the whole class name, so the short name
+(`ShoppingListManager`) and the namespace (`Oro\Bundle\ShoppingListBundle\Manager`) both match. Choosing one
+opens the file at the `class`, `interface`, `trait` or `enum` line. The list comes from file names (a `.php` file
+whose name starts with a capital letter, outside `Resources` folders), so a file that declares no class can show up,
+and a class added outside the editor appears after the next **Rebuild Index** or after a PHP file is saved.
+
+**translation** searches the key and the text together: the row is the key, followed by `[en messages] User
+Management`, and the file and line. Type `users_management` or `User Management`. Choosing a row opens the
+translation file on that line.
+
+PHP classes and translations are not part of **All types**: there are 104,000 and 28,500 of them against 5,500
+definitions and routes, and they would bury the rest. Their lists (4.9 MB and 2.2 MB) are read only when you choose
+the type, and read again only after they change.
+
 JS modules are listed by every name they can be imported with: the bundle path of each
 `Resources/public/js/**.js` file (`orodatagrid/js/datagrid/cell/select-row-cell`) and each exact alias of a
 `jsmodules.yml` (`oro/datagrid/cell/select-row-cell`). Choosing one opens the `.js` file.
 
-The list comes from the index the language servers build. If the picker says there are no definitions yet, open a
-PHP, YAML or XML file of the project so that the index starts, then try again.
+The lists come from the index the language servers build and write to the storage folder (`oro.json`,
+`routes.json`, `classes.json`, `translations.json`). When a list is missing, because the project was never opened
+with the plugin or no file is open yet, the command builds the index first and shows **Building the index…** in the
+status bar; on a large project that takes about four seconds. See [Rebuild Index](#rebuild-index).
 
 ## JavaScript
 
@@ -821,7 +964,41 @@ define(['backbone', 'underscore', 'oroui/js/app/services/load-modules'], functio
 ```
 
 The route name in `routing.generate('...')` opens the route, and hover shows its path and controller, as in PHP and
-Twig. Other strings in JavaScript files are not followed.
+Twig. A translation key in `__('...')` or `_.__('...')` opens the translation: see [Translations](#translations).
+Other strings in JavaScript files are not followed.
+
+**Imported names open the module too.** typescript-language-server does not know Oro's module names, so on its own
+it stops at the `import` line. The plugin follows the import:
+
+```js
+// platform/FormBundle/Resources/public/js/validator/number.js
+import localeSettings from 'orolocale/js/locale-settings';
+
+        const numberFormats = localeSettings.getNumberFormats('decimal');
+        //                    ↑ localeSettings   → platform/LocaleBundle/Resources/public/js/locale-settings.js, line 13
+        //                                   ↑ getNumberFormats → the same file, line 293
+```
+
+```js
+// platform/LocaleBundle/Resources/public/js/locale-settings.js
+const localeSettings = {                  // line 13: where "export default localeSettings;" (line 436) leads
+    getNumberFormats: function(style) {   // line 293
+```
+
+- An imported name (`import X from`, `import {X} from`, `const X = require(...)`, an AMD `define([...],
+  function(X)`) opens the module's file at the declaration behind the export. `export default X;` is followed to
+  where `X` is declared; a named import opens the `export` of that name.
+- A member of an imported name opens the line that defines it in that module: a property or a method of the
+  exported object or class, also inside `BaseView.extend({...})`, or `X.prototype.name =`. This is one level deep:
+  in `a.b.c`, `b` is found and `c` is not, and inherited members are not looked up in the parent module.
+- Hover adds the module, the file and line, and the target line.
+- typescript-language-server's own answer is kept whenever it leaves the file. The plugin steps in when the answer
+  is empty or stops at the import line.
+
+**HTML templates.** The plugin also serves `.html` files, for the underscore templates under
+`Resources/public/templates/`: a translation key in `<%- _.__('key') %>` or `<%= __('key') %>` opens the translation
+and hover shows its text. Nothing else in HTML files is answered. No other plugin's HTML language server can run
+alongside it (Mayoi runs one server per language; Mayoi has none built in).
 
 **Everything else comes from typescript-language-server**, which must be installed on the machine that holds the
 files (see [Prerequisites](#prerequisites)): Go to Definition on variables, functions and members, hover, Find References (⇧F12 / Shift+F12), problems
@@ -831,12 +1008,39 @@ and symbols. The plugin starts it and passes its answers through. Install it wit
 npm install -g typescript-language-server typescript
 ```
 
-then restart the server from **Plugins → Show Language Servers**. Without it, module names and
-`routing.generate()` still work and nothing else does; **Plugins → Show Plugin Log** has a line that says so.
+then restart the server from **Plugins → Show Language Servers**. Without it, module names, imported names,
+translation keys and `routing.generate()` still work and nothing else does; **Plugins → Show Plugin Log** has a
+line that says so.
 
 Mayoi's built-in **TypeScript** plugin also serves JavaScript, and Mayoi runs one server per language. The built-in
 plugin is off by default: leave it off. When it is on, Mayoi uses it for JavaScript files (built-in plugins come
 first) and the module names above do not open.
+
+## Rebuild Index
+
+**Rebuild Index** (**⇧⌘;** on Mac, **Ctrl+Shift+;** on Windows / Linux, or the command palette) makes the plugin read
+the project again now: bundles, config files, routes, Oro definitions, translations and PHP classes, and the file
+list of **File (incl. vendor)**. Use it after `composer install`, after switching branches, or when something new is
+not found. Day to day you do not need it: the servers notice changed and new files in the folders they know within
+a few seconds.
+
+**Rebuilding the index…** shows in the status bar while it runs, and a notification says **Index rebuilt.** at the
+end. On an OroCommerce 7.0 project it takes about five seconds.
+
+How it works: a plugin command cannot send a language server a message, so the command writes a token to the
+`reindex` file of the storage folder (`.mayoi/tabhan-oro/`). Every running server of the plugin watches that file,
+answers in `reindex.ack`, builds its index from nothing, writes the lists again and puts the token in
+`reindex.done`. In SSH folders the servers run on the host and the command writes the file there, so it works the
+same.
+
+When no server answers within 3 seconds, the command builds the index itself: it runs the servers' script once on
+the folder's machine, which writes the same lists and ends. That is the case when no PHP, YAML, XML, Twig,
+JavaScript or HTML file is open, because Mayoi starts a language server only when a file of its language opens, and
+a plugin cannot start one. **Go to Oro Definition** does the same when a list it needs is missing, so it works in a
+folder where you have not opened a file yet.
+
+Intelephense keeps its own index of PHP code, which this command does not rebuild: see
+[How indexing works](#how-indexing-works).
 
 ## Open files in vendor
 
@@ -879,8 +1083,10 @@ command palette as **Quick Open…**. Its `:line` and `@symbol` forms are not in
   or Twig.
 - The plugin's `yaml` and `xml` language servers take every YAML and XML file of the folder. Another plugin that
   brings a YAML or XML language server cannot run alongside them.
-- **Go to Oro Definition** in SSH folders need a `storagePath` relative to the project (the
+- **Go to Oro Definition** and **Rebuild Index** in SSH folders need a `storagePath` relative to the project (the
   default is).
+- The plugin's `html` language server takes every HTML file of the folder, for the translation keys of underscore
+  templates. Another plugin that brings an HTML language server cannot run alongside it.
 
 **Symfony**
 
@@ -897,9 +1103,15 @@ command palette as **Quick Open…**. Its `:line` and `@symbol` forms are not in
 
 - Operations: `replace:` lists option names, so it is not followed. All-caps names (`DELETE`) are not followed in
   Twig and PHP strings.
-- Workflows: `$.data` and `$attribute` paths, `workflows.php`, translations, `form_options.attribute_fields` and
+- Workflows: `$.data` and `$attribute` paths, `workflows.php`, the translation keys Oro generates from workflow
+  names (`oro.workflow.<name>.step.<step>.label`; written keys are followed), `form_options.attribute_fields` and
   the `section.name` paths in an import's `replace` are not followed.
-- Menus: PHP menu builders and providers, `uri`, `scope_type` and labels (translations) are not covered.
+- Menus: PHP menu builders and providers, `uri` and `scope_type` are not covered.
+- Translations: only YAML translation files are read (no XLIFF, no translations stored in the database). Keys built
+  in code (`'oro.user.' ~ name ~ '.label'`) and keys Oro derives from entity and field names are not followed. A
+  `{% trans %}` block must sit on one line. The domain is taken from the place as the
+  [table](#translations) says, not from the code that finally translates the string. In JavaScript only
+  `__('key')` and `_.__('key')` are read. Uses in PHP are searched in the project's `src/` only.
 - System configuration: in PHP, a field name held in a constant (`->get(self::KEY)`,
   `Configuration::getConfigKeyByName('x')`) is not followed. Settings are read from
   `SettingsBuilder::append($node, [...])` with a literal array only.
@@ -912,9 +1124,10 @@ command palette as **Quick Open…**. Its `:line` and `@symbol` forms are not in
 
 **JavaScript**
 
-- typescript-language-server does not know Oro's module names. Go to Definition on an imported name
-  (`BaseView` in `BaseView.extend`) therefore stops at its `import` line; click the module name on that line to
-  open the file. It also reports no types across such imports.
+- typescript-language-server does not know Oro's module names, so it reports no types across such imports. The
+  plugin follows an imported name and its direct members into the module (see [JavaScript](#javascript)); deeper
+  chains (`a.b.c`), members inherited from a parent module, and names re-exported through another module are not
+  followed.
 - A module replaced through the `map` section of a `jsmodules.yml` opens the original module, not the replacement.
 - Module names in template literals, and in calls other than the ones listed (`loadModules('name')`), are not
   followed. Module names in Twig (`data-page-component-module`) are covered by

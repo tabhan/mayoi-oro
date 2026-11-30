@@ -1,4 +1,5 @@
-// oro.json in the storage folder (next to routes.json), for the Go to Oro Definition command:
+// oro.json and translations.json in the storage folder (next to routes.json), for the Go to Oro
+// Definition command. oro.json:
 // the datagrids, operations, action groups, ACL resources, workflows and menus the index knows,
 // and the JS modules (every bundle's Resources/public/js file by its module name, and the
 // aliases of jsmodules.yml),
@@ -7,6 +8,8 @@
 const fs = require("fs");
 const path = require("path");
 const assets = require("./assets");
+const crypto = require("crypto");
+const translations = require("./translations");
 
 // Platform kind -> the type shown in the picker. Kinds no module provides are left out.
 const KINDS = [["datagrid", "datagrid"], ["operation", "operation"], ["action_group", "action group"], ["acl", "ACL"],
@@ -60,23 +63,30 @@ function jsModules(index, out) {
   }
 }
 
-// Writes dir/oro.json when its content changed; returns whether it wrote.
-function write(index, dir, state) {
-  const text = JSON.stringify(list(index));
-  if (state && state.text === text) return false;
-  if (state) state.text = text;
-  const file = path.join(dir, "oro.json");
+// Writes dir/<name> when its content changed since this server wrote it; returns whether it wrote.
+function writeFile(dir, name, text, state) {
+  const hash = crypto.createHash("sha1").update(text).digest("hex");
+  if (state && state[name] === hash) return false;
+  const file = path.join(dir, name);
   const tmp = file + "." + process.pid + ".tmp";
   fs.writeFileSync(tmp, text);
   fs.renameSync(tmp, file);
+  if (state) state[name] = hash;
   return true;
 }
 
-// After each index build in a running server (platform.afterIndex): writes oro.json to the
-// storage folder when its content changed.
+// Writes dir/oro.json when its content changed; returns whether it wrote.
+function write(index, dir, state) {
+  return writeFile(dir, "oro.json", JSON.stringify(list(index)), state);
+}
+
+// After each index build in a running server (platform.afterIndex): writes oro.json and
+// translations.json (read only when that type is searched) to the storage folder when their
+// content changed.
 function afterIndex(index, dir) {
-  if (!index._oroSymbols) index._oroSymbols = { text: "", timer: null };
+  if (!index._oroSymbols) index._oroSymbols = {};
   try { write(index, dir, index._oroSymbols); } catch (e) { index.log("cannot write oro.json: " + e.message); }
+  try { writeFile(dir, "translations.json", JSON.stringify(translations.list(index)), index._oroSymbols); } catch (e) { index.log("cannot write translations.json: " + e.message); }
 }
 
 module.exports = { list, write, afterIndex, KINDS };

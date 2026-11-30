@@ -27,6 +27,21 @@ function jsModule(index, t, file) {
   return f ? { file: f, own: false } : null;
 }
 
+// What a name a module gave means (see js.importAt): the place in the module's file that
+// declares the export, or its member, with that line as snippet. null when the module or
+// the member is not found.
+function jsImport(index, t, file) {
+  const m = jsModule(index, { name: t.module }, file);
+  if (!m) return null;
+  if (!/\.(m?js|cjs|jsx|tsx?)$/.test(m.file)) return t.member ? null : { file: m.file, line: 0, character: 0 };
+  let text;
+  try { text = fs.readFileSync(m.file, "utf8"); } catch (e) { return null; }
+  const e = js.exported(text, t.name, t.member);
+  if (t.member && !e.found) return null;
+  const snippet = e.found ? (text.split("\n")[e.line] || "").trim().slice(0, 200) : "";
+  return { file: m.file, line: e.line, character: e.character, length: e.found ? (t.member || "").length : 0, snippet };
+}
+
 // Locations for a target (empty when nothing is known).
 function definitions(index, t, file) {
   if (!t) return [];
@@ -89,6 +104,11 @@ function definitions(index, t, file) {
     case "jsModule": {
       const m = jsModule(index, t, file);
       if (m) out.push(loc(m.file, { line: 0, character: 0 }));
+      break;
+    }
+    case "jsImport": {
+      const p = jsImport(index, t, file);
+      if (p) out.push(loc(p.file, p));
       break;
     }
   }
@@ -154,6 +174,12 @@ function hover(index, t, file) {
   if (t.kind === "jsModule") {
     const m = jsModule(index, t, file);
     return m ? "**module** `" + t.name + "` — `" + rel(index, m.file) + "`" : null;
+  }
+  if (t.kind === "jsImport") {
+    const p = jsImport(index, t, file);
+    if (!p) return null;
+    return "**module** `" + t.module + "`" + (t.member ? " · `" + t.member + "`" : "") + " — `" + rel(index, p.file) + ":" + (p.line + 1) + "`"
+      + (p.snippet ? "\n```javascript\n" + p.snippet + "\n```" : "");
   }
   if (t.kind === "template") {
     const files = index.templates(t.name);

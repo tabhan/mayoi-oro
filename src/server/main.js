@@ -1,4 +1,5 @@
-// Entry: node server.js <yaml|xml|twig|php|javascript> [root]
+// Entry: node server.js <yaml|xml|twig|php|javascript|html|index> [root]
+// html: a server for a platform's HTML templates; it answers only what platform.target finds.
 // yaml, xml, twig: a language server for config files and templates.
 // php: a proxy in front of Intelephense (TABHAN_SYMFONY_UPSTREAM holds its
 // launch as JSON) that answers Symfony lookups and forwards everything else.
@@ -15,6 +16,7 @@ const cursor = require("./cursor");
 const lookup = require("./lookup");
 const js = require("./js");
 const platform = require("./platform");
+const classes = require("./classes");
 
 const mode = process.argv[2] || "yaml";
 const out = process.stdout;
@@ -24,43 +26,96 @@ const log = (m) => process.stderr.write("[" + NAME + " " + mode + "] " + m + "\n
 const docs = new Map(); // uri -> text
 let index = null;
 
-// routes.json next to this script (the storage folder) for the Go to Route command.
-let routesTimer = null, routesText = "";
-function writeRoutes() {
-  clearTimeout(routesTimer);
-  routesTimer = setTimeout(() => {
-    try {
-      const list = [];
-      for (const defs of index.routes.values()) {
-        for (const d of defs) {
-          list.push({ name: d.id, path: d.fullPath || d.path || "", methods: d.methods || [], controller: d.controller || "",
-            file: path.relative(index.root, d.file), line: d.line });
-        }
+// The storage folder: this script's. The side files below are for the plugin's commands.
+const storage = path.dirname(process.argv[1] || ".");
+
+function writeFile(name, text) {
+  const file = path.join(storage, name);
+  const tmp = file + "." + process.pid + ".tmp";
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+}
+
+// routes.json for the Go to Route command, and the platform's files (afterIndex).
+let sideTimer = null, routesText = "";
+function writeSide() {
+  clearTimeout(sideTimer);
+  try {
+    const list = [];
+    for (const defs of index.routes.values()) {
+      for (const d of defs) {
+        list.push({ name: d.id, path: d.fullPath || d.path || "", methods: d.methods || [], controller: d.controller || "",
+          file: path.relative(index.root, d.file), line: d.line });
       }
-      list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-      const dir = path.dirname(process.argv[1] || ".");
-      try { if (platform.afterIndex) platform.afterIndex(index, dir); } catch (e) { log("afterIndex: " + (e && e.stack || e)); }
-      const text = JSON.stringify(list);
-      if (text === routesText) return;
-      routesText = text;
-      const file = path.join(dir, "routes.json");
-      const tmp = file + "." + process.pid + ".tmp";
-      fs.writeFileSync(tmp, text);
-      fs.renameSync(tmp, file);
-    } catch (e) { log("cannot write routes.json: " + e.message); }
-  }, 1000);
+    }
+    list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    try { if (platform.afterIndex) platform.afterIndex(index, storage); } catch (e) { log("afterIndex: " + (e && e.stack || e)); }
+    const text = JSON.stringify(list);
+    if (text === routesText) return;
+    routesText = text;
+    writeFile("routes.json", text);
+  } catch (e) { log("cannot write routes.json: " + e.message); }
+}
+function writeRoutes() {
+  clearTimeout(sideTimer);
+  sideTimer = setTimeout(writeSide, 1000);
+}
+
+// classes.json for class pickers: after a build, and as a PHP file is saved.
+let classesTimer = null;
+function writeClasses(since) {
+  return classes.write(index, storage, since).catch((e) => log("cannot write classes.json: " + e.message));
+}
+function classesSoon() {
+  clearTimeout(classesTimer);
+  classesTimer = setTimeout(() => index.build().then(() => writeClasses(Date.now())), 2000);
+}
+
+// The Rebuild Index command writes a new token to the "reindex" file of the
+// storage folder (a plugin command cannot send a server a message). Every
+// server answers with the token in reindex.ack, builds its index from nothing,
+// writes the side files and then the token to reindex.done.
+let reindexSeen = null, reindexing = Promise.resolve();
+function readToken() { try { return fs.readFileSync(path.join(storage, "reindex"), "utf8").trim(); } catch (e) { return ""; } }
+function checkReindex() {
+  const token = readToken();
+  if (!token || token === reindexSeen) return;
+  reindexSeen = token;
+  try { writeFile("reindex.ack", token); } catch (e) { log(e.message); }
+  reindexing = reindexing.then(() => rebuild(token));
+}
+async function rebuild(token) {
+  const t = Date.now();
+  try {
+    log("rebuilding the index");
+    await index.rebuildAll();
+    writeSide();
+    await writeClasses(t);
+    writeFile("reindex.done", token);
+  } catch (e) { log("rebuild failed: " + (e && e.stack || e)); }
+}
+function watchReindex() {
+  reindexSeen = readToken(); // a token from before this server started is not for it
+  let timer = null;
+  const soon = () => { clearTimeout(timer); timer = setTimeout(checkReindex, 100); };
+  // The folder, not the file: editors replace the file. Polling covers file systems without events.
+  try { fs.watch(storage, (ev, name) => { if (!name || String(name) === "reindex") soon(); }).on("error", () => {}); } catch (e) { /* polling only */ }
+  setInterval(checkReindex, 2000).unref();
 }
 
 function startIndex(rootUri, rootPath) {
   const root = rootPath || toPath(rootUri || "") || process.cwd();
   if (index) return;
+  const t = Date.now();
   index = new Index(root, log);
   index.onRoutes = writeRoutes;
-  index.build().catch((e) => log("index failed: " + (e && e.stack || e)));
+  watchReindex();
+  return index.build().then(() => writeClasses(t), (e) => log("index failed: " + (e && e.stack || e)));
 }
 
+// html has no targets of its own: a platform may read its templates (platform.target).
 const targetOf = { yaml: cursor.yamlTarget, xml: cursor.xmlTarget, php: cursor.phpTarget, twig: cursor.twigTarget,
-  javascript: js.target }[mode];
+  javascript: js.target, html: () => null }[mode];
 const proxied = mode === "php" || mode === "javascript" && !!process.env.TABHAN_SYMFONY_UPSTREAM;
 
 async function target(params) {
@@ -161,7 +216,7 @@ function proxy() {
   reader(process.stdin, (m, raw) => { chain = chain.then(() => fromClient(m, raw)).catch((e) => log(String(e && e.stack || e))); });
   function fromClient(m, raw) {
     if (!m) return child.stdin.write(raw);
-    if (m.method === "textDocument/didSave" && index) index.refresh(true).catch(() => {});
+    if (m.method === "textDocument/didSave" && index) { index.refresh(true).catch(() => {}); if (mode === "php") classesSoon(); }
     if (m.method === "initialize") startIndex(m.params.rootUri, process.argv[3] || m.params.rootPath);
     if (m.method && m.id === undefined) trackDocument(m);
     const forward = () => child.stdin.write(raw);
@@ -172,9 +227,15 @@ function proxy() {
         if (!t) return forward();
         const locs = await lookup.definitionsOf(index, t, file);
         if (!locs.length) return forward();
-        if (t.kind === "jsModule" && !lookup.jsModule(index, t, file).own) {
+        if (t.kind === "jsImport" || t.kind === "jsModule" && !lookup.jsModule(index, t, file).own) {
           // Node's rules are the upstream server's too: its answer wins, ours is for when it has none.
-          waiting.set(key(m.id), (r) => (r.error || !r.result || Array.isArray(r.result) && !r.result.length ? { id: m.id, result: locs } : r));
+          // For a name a module gave, none also means it stopped at the import in this file.
+          waiting.set(key(m.id), (r) => {
+            const got = r.error || !r.result ? [] : [].concat(r.result);
+            const stuck = (l) => t.kind === "jsImport" && (l.uri || l.targetUri) === m.params.textDocument.uri
+              && ((l.targetSelectionRange || l.range).start.line >= t.line && (l.targetSelectionRange || l.range).start.line <= t.endLine);
+            return got.length && !got.every(stuck) ? r : { id: m.id, result: locs };
+          });
           return forward();
         }
         send({ id: m.id, result: locs });
@@ -211,4 +272,15 @@ function proxy() {
   process.stdin.on("end", () => child.stdin.end());
 }
 
-if (proxied) proxy(); else serve();
+// index: builds the index once, writes the side files and ends (no server). The
+// plugin runs it when a command needs those files and no server is running.
+function once() {
+  const token = process.argv[4];
+  startIndex(null, process.argv[3]).then(() => {
+    writeSide();
+    if (token) { writeFile("reindex.ack", token); writeFile("reindex.done", token); }
+    process.exit(0);
+  }, (e) => { log(String(e && e.stack || e)); process.exit(1); });
+}
+
+if (mode === "index") once(); else if (proxied) proxy(); else serve();

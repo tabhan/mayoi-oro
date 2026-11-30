@@ -29,11 +29,122 @@ const DIRECT = /(?<![.\w$])(?:from|import|(?:import|require)\s*\()\s*$/;
 // define(['a', 'x'], ...), define('name', ['x'], ...), require(['x'], ...)
 const LIST = new RegExp("(?<![.\\w$])(?:define|require|requirejs)\\s*\\(" + SKIP + ITEMS + "?\\[" + SKIP + ITEMS + "*$");
 
-// {kind: "jsModule", name} for a module name under the cursor, or null.
+// {kind: "jsModule", name} for a module name under the cursor, {kind: "jsImport", ...}
+// for a name a module gave (see importAt), or null.
 function target(text, pos) {
   const s = stringAt(text, pos);
-  if (!s || !s.text || /\s/.test(s.text)) return null;
+  if (!s) return importAt(text, pos);
+  if (!s.text || /\s/.test(s.text)) return null;
   return DIRECT.test(s.before) || LIST.test(s.before) ? { kind: "jsModule", name: s.text } : null;
+}
+
+// ---- Names a module gave: import bindings and what hangs on them ----
+
+const ID = "[A-Za-z_$][\\w$]*";
+const IMPORT = new RegExp("(?<![.\\w$])import\\s+([^'\";]*?)\\s*from\\s*(['\"])([^'\"\\n]+)\\2", "g");
+const REQUIRE = new RegExp("(?<![.\\w$])(?:const|let|var)\\s+(" + ID + "|\\{[^}]*\\})\\s*=\\s*require\\(\\s*(['\"])([^'\"\\n]+)\\2\\s*\\)", "g");
+const AMD = new RegExp("(?<![.\\w$])define\\s*\\(\\s*(?:" + STR + "\\s*,\\s*)?\\[([^\\]]*)\\]\\s*,\\s*function\\s*\\(([^)]*)\\)", "g");
+
+// The bindings of a file's imports: local name -> {module, name ("default", "*" or the
+// exported name), line, endLine (of the statement)}.
+function imports(text) {
+  const out = new Map();
+  const lineOf = (off) => { let n = 0; for (let i = text.indexOf("\n"); i >= 0 && i < off; i = text.indexOf("\n", i + 1)) n++; return n; };
+  const add = (local, module, name, m) => {
+    if (local && !out.has(local)) out.set(local, { module, name, line: lineOf(m.index), endLine: lineOf(m.index + m[0].length) });
+  };
+  // "a as b, c" (import) or "a: b, c" (require): [exported, local] pairs.
+  const named = (body, m, module) => {
+    for (const part of body.split(",")) {
+      const x = new RegExp("^\\s*(" + ID + ")(?:\\s*(?:\\bas\\b|:)\\s*(" + ID + "))?\\s*$").exec(part);
+      if (x) add(x[2] || x[1], module, x[1], m);
+    }
+  };
+  let m;
+  IMPORT.lastIndex = 0;
+  while ((m = IMPORT.exec(text))) {
+    let c = m[1];
+    const braces = /\{([^}]*)\}/.exec(c);
+    if (braces) { named(braces[1], m, m[3]); c = c.replace(braces[0], ""); }
+    const star = new RegExp("\\*\\s*as\\s+(" + ID + ")").exec(c);
+    if (star) { add(star[1], m[3], "*", m); c = c.replace(star[0], ""); }
+    const def = new RegExp("^\\s*(" + ID + ")\\s*,?\\s*$").exec(c);
+    if (def) add(def[1], m[3], "default", m);
+  }
+  REQUIRE.lastIndex = 0;
+  while ((m = REQUIRE.exec(text))) {
+    if (m[1][0] === "{") named(m[1].slice(1, -1), m, m[3]); else add(m[1], m[3], "default", m);
+  }
+  AMD.lastIndex = 0;
+  while ((m = AMD.exec(text))) {
+    const mods = [...m[1].matchAll(/(['"])([^'"\n]+)\1/g)].map((x) => x[2]);
+    m[2].split(",").map((x) => x.trim()).forEach((local, i) => { if (mods[i] && new RegExp("^" + ID + "$").test(local)) add(local, mods[i], "default", m); });
+  }
+  return out;
+}
+
+// The identifier under the cursor when a module gave it: an import binding, or a member
+// of one (binding.member). {kind: "jsImport", module, name, member?, line, endLine}, or null.
+function importAt(text, pos) {
+  const line = (text.split("\n")[pos.line] || "").replace(/\r$/, "");
+  let a = pos.character, b = pos.character;
+  while (a > 0 && /[\w$]/.test(line[a - 1])) a--;
+  while (b < line.length && /[\w$]/.test(line[b])) b++;
+  const word = line.slice(a, b);
+  if (!word || /^\d/.test(word) || !/\b(import|require|define)\b/.test(text)) return null;
+  const recv = new RegExp("(?<![.\\w$])(" + ID + ")\\s*\\.\\s*$").exec(line.slice(0, a));
+  if (/\.\s*$/.test(line.slice(0, a)) && !recv) return null; // a member of something else
+  const imp = imports(text).get(recv ? recv[1] : word);
+  if (!imp) return null;
+  return Object.assign({ kind: "jsImport" }, imp, recv ? { member: word } : {});
+}
+
+const escapeRe = (s) => s.replace(/[$()*+.?[\\\]^{|}]/g, "\\$&");
+
+// Where name is declared in a module's text (const, let, var, function, class): its line, or -1.
+function declarationOf(lines, name) {
+  const re = new RegExp("^\\s*(?:export\\s+)?(?:default\\s+)?(?:(?:const|let|var)\\s+(?:[^=;]*,\\s*)?|(?:async\\s+)?function\\s*\\*?\\s*|class\\s+)" + escapeRe(name) + "(?![\\w$])");
+  return lines.findIndex((l) => re.test(l));
+}
+
+// The line of a module's text that an import of name ("default", "*" or an exported
+// name) means, with member the line that defines that member of it: {line, character}.
+// A default export of an identifier is followed to the identifier's declaration.
+function exported(text, name, member) {
+  const lines = text.split("\n");
+  const at = (i, word) => ({ line: Math.max(i, 0), character: i >= 0 && word ? Math.max(lines[i].indexOf(word), 0) : 0, found: i >= 0 });
+  let decl = -1, ident = null;
+  if (name === "default") {
+    // export default X; module.exports = X; an AMD factory's last "return X;"
+    for (let i = lines.length - 1; i >= 0 && decl < 0; i--) {
+      const m = new RegExp("^\\s*(?:export\\s+default|module\\.exports\\s*=|return)\\s+(" + ID + ")\\s*;?\\s*$").exec(lines[i]);
+      if (m && !/^(function|class|new|true|false|null|undefined|this)$/.test(m[1])) { const d = declarationOf(lines, m[1]); if (d >= 0) { decl = d; ident = m[1]; } }
+    }
+    if (decl < 0) decl = lines.findIndex((l) => /^\s*(export\s+default\b|module\.exports\s*=)/.test(l));
+  } else if (name !== "*") {
+    ident = name;
+    const re = new RegExp("^\\s*export\\s+(?:async\\s+)?(?:const|let|var|function\\s*\\*?|class)\\s+" + escapeRe(name) + "(?![\\w$])|^\\s*(?:module\\.)?exports\\." + escapeRe(name) + "\\s*=");
+    decl = lines.findIndex((l) => re.test(l));
+    if (decl < 0) {
+      // export {local as name}
+      const m = new RegExp("export\\s*\\{[^}]*?(?:(" + ID + ")\\s+as\\s+)?(?<![\\w$])" + escapeRe(name) + "\\s*[,}]").exec(text);
+      if (m) { ident = m[1] || name; decl = declarationOf(lines, ident); }
+    }
+  }
+  if (!member) return at(decl, ident);
+  // The member: a property or method of the exported object or class (also of X.extend({...})),
+  // X.member = or X.prototype.member =. The outermost one after the declaration wins.
+  const mem = escapeRe(member);
+  const prop = new RegExp("^(\\s*)(?:(?:static|async|get|set)\\s+)*\\*?\\s*(?:" + mem + "\\s*(?::|\\([^)]*\\)\\s*\\{|=\\s*(?:async\\s*)?(?:function|\\())|['\"]" + mem + "['\"]\\s*:)");
+  const assign = new RegExp("^(\\s*)" + ID + "(?:\\.prototype)?\\." + mem + "\\s*=");
+  let best = -1, indent = Infinity;
+  for (let pass = 0; pass < 2 && best < 0; pass++) {
+    for (let i = pass === 0 && decl >= 0 ? decl : 0; i < lines.length; i++) {
+      const m = prop.exec(lines[i]) || assign.exec(lines[i]);
+      if (m && m[1].length < indent) { best = i; indent = m[1].length; }
+    }
+  }
+  return at(best, member);
 }
 
 const FILE = ["", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".json"];
@@ -71,4 +182,4 @@ function resolve(root, name, from) {
   }
 }
 
-module.exports = { stringAt, target, resolve };
+module.exports = { stringAt, target, resolve, imports, importAt, exported };

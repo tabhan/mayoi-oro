@@ -1,0 +1,6 @@
+navigation:
+    menu_config:
+        items:
+            acme_trans_item:
+                label: acme.trans.nested.label
+                uri: '#'

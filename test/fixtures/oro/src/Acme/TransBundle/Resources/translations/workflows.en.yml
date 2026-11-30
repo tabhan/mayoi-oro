@@ -1,0 +1,5 @@
+acme:
+    trans:
+        flow.label: Flow label
+        shared:
+            title: Workflow title

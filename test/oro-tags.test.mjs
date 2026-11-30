@@ -179,13 +179,18 @@ test("manifest: Go to Oro Definition command, shortcut and entry file", () => {
   // The entry file registers the command and loads the Symfony and PHP commands.
   assert.equal(manifest.main, "plugin/oro.ts");
   const src = readFileSync(join(repo, manifest.main), "utf8");
-  assert.match(src, /^import \{ goToRouteCommand \} from "\.\/symfony\.ts";$/m);
+  assert.match(src, /^import \{ goToClass, goToClassCommand, goToRouteCommand, indexFiles, storageDir \} from "\.\/symfony\.ts";$/m);
   assert.match(src, /commands\.register\(PREFIX \+ "\.goToOroSymbol"/);
   assert.match(src, /"oro\.json"/);
   assert.match(src, /"routes\.json"/);
   assert.match(src, /await openFile\(\)/);
   // The separate searches it replaces are gone.
-  for (const old of ["openFile", "refreshFiles", "goToRoute"]) assert.ok(!manifest.contributes.commands.some((c) => c.id === manifest.name + "." + old));
+  for (const old of ["openFile", "refreshFiles", "goToRoute", "goToClass"]) assert.ok(!manifest.contributes.commands.some((c) => c.id === manifest.name + "." + old));
   assert.match(src, /\.dispose\(\)/);
-  assert.match(readFileSync(join(repo, "plugin/symfony.ts"), "utf8"), /^import "\.\/main\.ts";$/m);
+  assert.match(readFileSync(join(repo, "plugin/symfony.ts"), "utf8"), /^import \{ [^}]*\} from "\.\/main\.ts";$/m);
+  // Rebuild Index comes from the Symfony commands, on the three-key chord with the semicolon.
+  const rebuild = manifest.name + ".rebuildIndex";
+  assert.deepEqual(manifest.contributes.commands.find((c) => c.id === rebuild), { id: rebuild, title: "Rebuild Index", "title:zh-Hans": "重建索引" });
+  assert.deepEqual(manifest.contributes.keybindings.filter((k) => k.command === rebuild), [{ key: "ctrl+shift+;", mac: "cmd+shift+;", command: rebuild }]);
+  assert.match(src, /"translations\.json"/);
 });

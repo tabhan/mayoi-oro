@@ -1,0 +1,9 @@
+datagrids:
+    acme-trans-grid:
+        columns:
+            title:
+                label: acme.trans.dotted.label
+            other:
+                label: 'acme.trans.shared.title'
+            unknown:
+                label: acme.trans.not.a.key

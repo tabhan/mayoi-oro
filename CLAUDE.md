@@ -48,6 +48,23 @@ tabhan-symfony already provide instead of duplicating it.
   replacements of jsmodules.yml, a generated jsconfig.json with `paths`.
 - The resolver is ~89 KB per server; test/manifest.test.mjs caps it at 90000 (the hard limit is 128 KiB).
 
+## Decided 2026-12-01
+
+- Go to Oro Definition ⌘; is the only search. Types read on demand and kept out of "All types": **PHP class**
+  (`classes.json`, from tabhan-symfony) and **translation** (`translations.json`, `src/server/translations.js`).
+  A missing index file is built first (tabhan-symfony's `indexFiles`: reindex trigger, else the server script's
+  `index` mode through `plugin/launch.mjs`).
+- Rebuild Index ⇧⌘; / Ctrl+Shift+; comes from tabhan-symfony (trigger file `reindex` in the storage folder).
+- Translations: keys of `Resources/translations/<domain>.<locale>.yml` and `translations/` are platform defs of
+  kind `trans`; a known key in YAML/Twig/PHP/JS/HTML strings is a target when nothing else claims it; the domain
+  comes from the place (Twig/PHP argument, workflows files, validators, JS domains), with a fallback to any domain.
+  JS domains are `oro_translation.js_translation.domains` (default `jsmessages`, `validators`; no bundle of
+  OroCommerce 7.0 adds `workflows`).
+- `tabhan-oro.html` language server (mode `html` of the shared server) for underscore templates: translation keys
+  only.
+- Install prompt for missing language servers comes from tabhan-php (`requirePrograms`), typescript-language-server
+  added by tabhan-symfony.
+
 ## README
 
 - Prerequisites, then `mayoi plugin install tabhan/mayoi-oro`. Says it includes tabhan-symfony's and tabhan-php's

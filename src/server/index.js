@@ -64,6 +64,18 @@ class Index {
     return this.ready;
   }
 
+  // Builds everything again from nothing: bundles, config folders and files.
+  rebuildAll() {
+    const prev = this.ready || Promise.resolve();
+    this.ready = prev.catch(() => {}).then(() => {
+      this.files = new Map();
+      this.dirs = new Map();
+      this._usages = null;
+      return this._build();
+    });
+    return this.ready;
+  }
+
   async _build() {
     const t = Date.now();
     this.autoload = new Autoload(this.root);
@@ -329,9 +341,10 @@ class Index {
     const files = [];
     for (const d of this.viewDirs || []) await configFilesAll(d, files);
     await configFilesAll(path.join(this.root, "src"), files);
+    for (const d of (platform.usageDirs && platform.usageDirs(this)) || []) await configFilesAll(d, files);
     const list = [];
     let n = 0;
-    for (const f of files) {
+    for (const f of new Set(files)) {
       if (!/\.(twig|php)$/.test(f) && !platform.usageFile(f)) continue;
       const text = this.open.get(f) || await fs.promises.readFile(f, "utf8").catch(() => "");
       const mine = safe(() => platform.usages(this, text, f), "", this.log, f) || [];
@@ -425,7 +438,7 @@ function globRe(g) {
   return new RegExp("^" + src + "(/.*)?$");
 }
 
-// Every .twig and .php file under dir.
+// Every .twig, .php and YAML file under dir, and what the platform's usage scan reads.
 async function configFilesAll(dir, out, depth) {
   depth = depth === undefined ? 12 : depth;
   if (depth < 0) return;
@@ -434,7 +447,7 @@ async function configFilesAll(dir, out, depth) {
   for (const e of ents) {
     const p = path.join(dir, e.name);
     if (e.isDirectory() && !/^(\.|node_modules$)/.test(e.name)) await configFilesAll(p, out, depth - 1);
-    else if (/\.(twig|php|ya?ml)$/.test(e.name)) out.push(p);
+    else if (/\.(twig|php|ya?ml)$/.test(e.name) || platform.usageFile(p)) out.push(p);
   }
 }
 

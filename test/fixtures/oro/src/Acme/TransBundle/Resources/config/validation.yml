@@ -1,0 +1,5 @@
+Acme\TransBundle\Provider\Labels:
+    properties:
+        name:
+            - NotBlank:
+                message: acme.trans.shared.title

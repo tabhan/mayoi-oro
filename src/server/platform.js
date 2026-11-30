@@ -90,12 +90,35 @@ module.exports = {
   });
 }
 
+// ---- Translations (translations.js): keys of the translation files, and the strings that are
+// known keys wherever nothing above claims them. JavaScript and HTML templates (underscore
+// templates of Resources/public) translate with __('key') in the JavaScript domains.
+const trans = require("./translations");
+{
+  const prev = Object.assign({}, module.exports);
+  Object.assign(module.exports, {
+    extraFiles: (...a) => prev.extraFiles(...a).concat(trans.extraFiles(...a)),
+    indexFile: (...a) => prev.indexFile(...a).concat(trans.indexFile(...a)),
+    usageFile: (f) => prev.usageFile(f) || trans.usageFile(f),
+    usageDirs: trans.usageDirs,
+    usages: (...a) => prev.usages(...a).concat(trans.usages(...a)),
+    target: (lang, text, pos, file, index, base) => (lang === "html" || lang === "yaml" && trans.fileInfo(file)
+      ? trans.target(lang, text, pos, file, index, base)
+      : prev.target(lang, text, pos, file, index, base) || trans.target(lang, text, pos, file, index, base)),
+    definitions: (...a) => prev.definitions(...a) || trans.definitions(...a),
+    references: async (...a) => (await prev.references(...a)) || trans.references(...a),
+    hover: (...a) => prev.hover(...a) || trans.hover(...a),
+  });
+}
+
 // ---- JavaScript files: module names open as Oro's webpack config resolves them (jsModule); of the
-// other strings only routing.generate('route') is read, so that no config name is guessed in code.
+// other strings only routing.generate('route') and __('translation.key') are read, so that no
+// config name is guessed in code.
 {
   const target = module.exports.target;
   Object.assign(module.exports, {
     jsModule: (index, name) => assets.jsModule(index, name),
-    target: (lang, text, pos, ...rest) => (lang === "javascript" ? assets.jsTarget(text, pos) : target(lang, text, pos, ...rest)),
+    target: (lang, text, pos, ...rest) => (lang === "javascript" ? assets.jsTarget(text, pos) || trans.target(lang, text, pos, ...rest)
+      : target(lang, text, pos, ...rest)),
   });
 }

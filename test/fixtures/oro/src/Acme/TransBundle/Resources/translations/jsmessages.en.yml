@@ -1,0 +1,4 @@
+acme.trans:
+    js:
+        hello: Hello from JS
+    shared.title: JS title
