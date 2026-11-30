@@ -38,6 +38,16 @@ cannot be reused; use it only as a feature list. Candidate features:
 Prioritize with the user before building; ship small features one at a time. Reuse what tabhan-php and
 tabhan-symfony already provide instead of duplicating it.
 
+## JavaScript (decided 2026-12-01)
+
+- Server `tabhan-oro.javascript` comes from tabhan-symfony (proxy in front of typescript-language-server, own
+  server without it). Oro's part is in `src/server/platform.js`: `jsModule` (-> `assets.jsModule`: aliases, bundle
+  public folders, loader prefixes; relative names are left to Node's rules) and, for `lang === "javascript"`,
+  `target` reads only `routing.generate('route')` (`assets.jsTarget`); no other Oro name is guessed in JS code.
+- Not done: following an imported identifier into the Oro module (tsserver stops at the import line), `map`
+  replacements of jsmodules.yml, a generated jsconfig.json with `paths`.
+- The resolver is ~89 KB per server; test/manifest.test.mjs caps it at 90000 (the hard limit is 128 KiB).
+
 ## README
 
 - Prerequisites, then `mayoi plugin install tabhan/mayoi-oro`. Says it includes tabhan-symfony's and tabhan-php's

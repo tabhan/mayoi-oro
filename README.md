@@ -12,7 +12,8 @@ It includes everything of [tabhan-symfony](https://github.com/tabhan/mayoi-symfo
 tabhan-php**: Mayoi runs one language server per language, and each of the three brings one for PHP.
 
 **Contents:** [Install](#install) · [Shortcuts](#shortcuts) · [What you can click](#what-you-can-click) ·
-[PHP](#php) · [Symfony](#symfony) · [OroCommerce](#orocommerce) · [Open files in vendor](#open-files-in-vendor) ·
+[PHP](#php) · [Symfony](#symfony) · [OroCommerce](#orocommerce) · [JavaScript](#javascript) ·
+[Open files in vendor](#open-files-in-vendor) ·
 [Limitations](#limitations) · [Settings](#settings) · [How indexing works](#how-indexing-works) ·
 [Development](#development)
 
@@ -24,11 +25,13 @@ tabhan-php**: Mayoi runs one language server per language, and each of the three
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias),
   volta, fnm and asdf installs.
 - Intelephense: `npm install -g intelephense`
+- Optional, for JavaScript files: `npm install -g typescript-language-server typescript`
+  (see [JavaScript](#javascript) for what works without it)
 
 Install Node.js and Intelephense on **every machine that holds the project files**: your own machine for local
 folders, and each SSH host you open folders on. The servers run where the files are. If Intelephense is missing,
 Mayoi shows `npm install -g intelephense` when you open a PHP file. The YAML, XML and Twig features need only
-Node.js.
+Node.js, and so does opening JS module names.
 
 ### Install the plugin
 
@@ -102,6 +105,7 @@ lines not needed for the example are left out.
 | `api.yml`, `api_frontend.yml` | Entity, field, `property_path`, `target_class` | Class, property, other configs of the entity | [API](docs/api.md) |
 | Layout updates, `theme.yml`, block themes | Import, block id, `blockType`, theme, `{% block _x_widget %}` | Import folder, where the block is added, block type class, `theme.yml` | [Layouts](docs/layouts.md) |
 | `jsmodules.yml`, `assets.yml`, Twig | JS module name, `bundles/...` path | The JS, SCSS or image file | [JS modules](docs/layouts.md#js-modules-and-assets) |
+| JavaScript files | Module name in `import`, `require()`, `define([...])`; `routing.generate('route')` | The module's file; the route | [JavaScript](#javascript) |
 | `system_configuration.yml`, `oro_config_value()`, `->get()` | Field, group | The field, the group, its uses | [System configuration](#system-configuration) |
 | `features.yml`, `feature_enabled()` | Feature, toggle, and each listed item | The feature, the field, the route, grid, operation, workflow | [Features](#features) |
 | `placeholders.yml`, `{% placeholder %}` | Placeholder, item, `applicable` | Placeholder, item, service and method | [Placeholders](#placeholders) |
@@ -749,6 +753,71 @@ JS modules are listed by every name they can be imported with: the bundle path o
 The list comes from the index the language servers build. If the picker says there are no definitions yet, open a
 PHP, YAML or XML file of the project so that the index starts, then try again.
 
+## JavaScript
+
+The plugin brings the language server for JavaScript files (`.js`, `.mjs`, `.cjs`). It does two things.
+
+**Module names open the module.** Go to Definition (⌘-click or F12 on Mac, Ctrl-click or F12 on Windows / Linux) on
+a module name opens the file that Oro's webpack build would load, and hover (rest the pointer, or ⌘K ⌘I /
+Ctrl+K Ctrl+I) shows its path. This needs only Node.js. A module name is the string of:
+
+- ES modules: `import x from 'name'`, `import 'name'`, `export ... from 'name'`, `import('name')`;
+- AMD and CommonJS: `require('name')`, and the dependency list of `define([...])` and `require([...])`.
+
+Names are resolved as Oro does it:
+
+| Name | Opens |
+| --- | --- |
+| `oroui/js/mediator` | `Resources/public/js/mediator.js` of OroUIBundle (the bundle's own file, also before `assets:install`) |
+| `oro/datagrid/action/dialog-action` | The target of the alias in a `jsmodules.yml`, also of a layout theme's `config/jsmodules.yml` |
+| `tpl-loader!oroshoppinglist/templates/...html`, `text!...` | The file after the loader prefix |
+| `jquery`, `underscore`, `backbone` | The alias target, else the package's entry file in `node_modules` |
+| `./locale-settings`, `../views/x` | The file next to the current one |
+
+```js
+// ShoppingListBundle/Resources/public/js/datagrid/action/update-configurable-product-action.js
+import mediator from 'oroui/js/mediator';                  // ← platform/UIBundle/Resources/public/js/mediator.js
+import routing from 'routing';                             // ← vendor/friendsofsymfony/jsrouting-bundle/Resources/public/js/router.js
+import DialogAction from 'oro/datagrid/action/dialog-action';
+                                                           // ← an alias: platform/DataGridBundle/Resources/public/js/datagrid/action/dialog-action.js
+import actionsTemplate from 'tpl-loader!oroshoppinglist/templates/datagrid/action/dialog-actions.html';
+                                                           // ← ShoppingListBundle/Resources/public/templates/datagrid/action/dialog-actions.html
+
+    getLink: function() {
+        return routing.generate('oro_shopping_list_frontend_matrix_grid_update', {
+                                                           // ← the route: MatrixGridOrderController::updateAction
+```
+
+```js
+// platform/UIBundle/Resources/public/js/extend/backbone.js
+define(function(require) {
+    const tools = require('oroui/js/tools').default;      // ← platform/UIBundle/Resources/public/js/tools.js
+```
+
+```js
+// platform/UIBundle/Resources/public/lib/chaplin.js
+define(['backbone', 'underscore', 'oroui/js/app/services/load-modules'], function(Backbone, _, loadModules) {
+                                                           // ← each name opens its file: node_modules/backbone/backbone.js, ...
+```
+
+The route name in `routing.generate('...')` opens the route, and hover shows its path and controller, as in PHP and
+Twig. Other strings in JavaScript files are not followed.
+
+**Everything else comes from typescript-language-server**, when it is installed on the machine that holds the
+files: Go to Definition on variables, functions and members, hover, Find References (⇧F12 / Shift+F12), problems
+and symbols. The plugin starts it and passes its answers through. Install it with:
+
+```sh
+npm install -g typescript-language-server typescript
+```
+
+then restart the server from **Plugins → Show Language Servers**. Without it, module names and
+`routing.generate()` still work and nothing else does; **Plugins → Show Plugin Log** has a line that says so.
+
+Mayoi's built-in **TypeScript** plugin also serves JavaScript, and Mayoi runs one server per language. The built-in
+plugin is off by default: leave it off. When it is on, Mayoi uses it for JavaScript files (built-in plugins come
+first) and the module names above do not open.
+
 ## Open files in vendor
 
 Mayoi's Quick Open (⌘P, Ctrl+P) lists only the files Git tracks, so it never shows the Composer vendor directory.
@@ -825,6 +894,19 @@ command palette as **Quick Open…**. Its `:line` and `@symbol` forms are not in
 **API, layouts and assets:** see the end of [docs/api.md](docs/api.md#limitations) and
 [docs/layouts.md](docs/layouts.md#limitations).
 
+**JavaScript**
+
+- typescript-language-server does not know Oro's module names. Go to Definition on an imported name
+  (`BaseView` in `BaseView.extend`) therefore stops at its `import` line; click the module name on that line to
+  open the file. It also reports no types across such imports.
+- A module replaced through the `map` section of a `jsmodules.yml` opens the original module, not the replacement.
+- Module names in template literals, and in calls other than the ones listed (`loadModules('name')`), are not
+  followed. Module names in Twig (`data-page-component-module`) are covered by
+  [JS modules](docs/layouts.md#js-modules-and-assets).
+- TypeScript files (`.ts`, `.tsx`) and `.jsx` files are not served by this plugin.
+- The first click on a module name after the server starts waits for the index (about two seconds on a large
+  project).
+
 **Editor (Mayoi)**
 
 - Diagnostics show as underlines, the status-bar count and **Show Problems** only.
@@ -846,6 +928,9 @@ Set these under `plugins.tabhan-oro` in settings.json, or on the Plugins page of
 | `storagePath` | `.mayoi/tabhan-oro` | Where the index cache and the servers' script go, relative to the project or absolute |
 | `autoExcludeCache` | `true` | Add the cache folder to `.git/info/exclude`, so Git ignores it |
 | `maxMemory` | `0` | Node heap limit for Intelephense, in MB. `0` keeps Node's default |
+| `javascriptPath` | `typescript-language-server` | The typescript-language-server program for JavaScript files, by name or path. When it is not found, only module names and `routing.generate()` work |
+| `javascriptArgs` | `["--stdio"]` | Its arguments |
+| `tsserverPath` | empty | The `tsserver.js` of a TypeScript 5 or 6, when the project has none in `node_modules` and none is installed next to typescript-language-server |
 | `openFileExcludes` | `["var", "public/media", "public/bundles"]` | Globs left out of **Open File (incl. vendor)** |
 
 The Composer vendor directory is always indexed, even when Git ignores it. It is read from `COMPOSER_VENDOR_DIR`,
