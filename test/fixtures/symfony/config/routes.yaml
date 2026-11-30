@@ -25,3 +25,7 @@ app_service_ctl:
 app_invokable:
     path: /inv
     controller: app.newsletter
+
+acme_notices:
+    resource: '@AcmeDemoBundle/Controller/'
+    type: attribute

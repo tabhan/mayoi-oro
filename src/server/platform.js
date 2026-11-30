@@ -58,4 +58,10 @@ module.exports = {
 
   // Markdown hover text for a platform target, or null.
   hover(index, target) { void index; void target; return null; },
+
+  // What the platform adds to the default answers for a target of the default kinds (a class,
+  // a class declaration, a template ...): Markdown appended to the hover (alone when there is
+  // none), and more places for Find References (may be async). null for nothing.
+  hoverMore(index, target, file) { void index; void target; void file; return null; },
+  referencesMore(index, target) { void index; void target; return null; },
 };

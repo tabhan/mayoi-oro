@@ -84,13 +84,46 @@ files:
   that implements it, found in the Twig extensions (`new TwigFunction|TwigFilter|TwigTest(...)` and
   `#[AsTwigFunction]`-style attributes) of the folders named like `Twig` in `src/` and the vendor directory. On
   `path('...')` / `url('...')` it opens the route.
-- **Find References** on a template name lists the templates and the `src/` PHP files that use that template; on a
-  route name in `path()` / `url()`, the templates that link to it.
+- **Find References** on a template name lists the templates and the PHP files that use that template (the PHP
+  files of `src/`, and the controllers and config files the index reads elsewhere); on a route name in `path()` /
+  `url()`, the templates that link to it.
 - Hover shows the files a template name loads, and the method behind a function, filter or test.
 - **Toggle Twig Comment** (⌘⌥/, Ctrl+Alt+/) wraps the selected lines in `{# #}`, or unwraps them. Mayoi's own Toggle
   Line Comment (⌘/) has no Twig comment.
 
 Not covered yet: blocks and macros, variables, and functions defined by Twig itself in its parser (`block`, `parent`).
+
+### Controllers, templates and bundles
+
+A template file has no line that names it, so **its first line stands for the file**: put the cursor anywhere on
+line 1 that is not a template name, function or filter of its own.
+
+| Under the cursor | Go to Definition (F12, Ctrl/⌘-click) | Find References (⇧F12, Shift+F12) | Hover |
+| --- | --- | --- | --- |
+| Line 1 of `templates/bundles/AcmeBundle/mail.html.twig` (an override) | The bundle's template it replaces | The templates and controllers that use it | Its name (`@Acme/mail.html.twig`), what it overrides, and its uses |
+| Line 1 of a bundle's template | Its override in `templates/bundles/`, when there is one | The same; a name written `@!Acme/...` counts for the bundle's file only | Its name, the override Twig loads instead, and its uses |
+| Line 1 of any other template | The places that use it (there is no other file of its name) | The same places | Its name and its uses |
+
+A use is a string that names the template: `extends`, `include`, `embed`, `import`, `render('...')`,
+`renderView('...')`, `#[Template('...')]`.
+
+In PHP files:
+
+- `#[Template('blog/show.html.twig')]` and `render('@Acme/mail.html.twig')` open the template, like every template
+  name.
+- `#[Template]` or `@Template()` **without a name** (SensioFrameworkExtraBundle) opens the template guessed from the
+  action below it: `App\Controller\Shop\CartController::showItem` is `shop/cart/show_item.html.twig`, and
+  `listAction` of a bundle's `NoticeController` is `@Acme/notice/list.html.twig`, or `@Acme/Notice/list.html.twig`
+  as older versions named it. Symfony's own `#[Template]` (6.2 and later) always has a name.
+- A string that starts with a bundle's name, such as `$kernel->locateResource('@AcmeBundle/Resources/config/x.yml')`,
+  opens that file of the bundle.
+
+**Go to Template** (⌘⌥T, Ctrl+Alt+T) lists every Twig template by the name Twig loads it by (`@Acme/mail.html.twig`,
+`blog/show.html.twig`); an overridden template shows once per file, the override first. **Go to Bundle** (from the
+command palette) lists every bundle and opens its class; the detail line is the bundle's folder. Both read lists
+the language servers write to the storage folder (`templates.json`, `bundles.json`) and, like **Go to Route**, build
+the index first when the list is missing. A template added outside the editor joins the list on the next
+**Rebuild Index**.
 
 ### JavaScript
 
@@ -221,9 +254,9 @@ the file there.
 
 When no server answers within 3 s, because no PHP, YAML, XML, Twig or JavaScript file is open and Mayoi has started
 none, the command builds the index itself: it runs the servers' script once on the folder's machine, which writes the
-same files and ends. **Go to Route** and **Go to Class** do the same when their list is missing, so they work in a
-folder where no file was opened yet. A plugin cannot start a language server; those start when a file of their
-language opens.
+same files and ends. **Go to Route**, **Go to Class**, **Go to Template** and **Go to Bundle** do the same when
+their list is missing, so they work in a folder where no file was opened yet. A plugin cannot start a language
+server; those start when a file of their language opens.
 
 Intelephense keeps its own index of PHP code, which this command does not touch: see
 [How indexing works](#how-indexing-works).

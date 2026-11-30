@@ -59,7 +59,7 @@ test("commands and shortcuts use the plugin's prefix; main exists", () => {
   for (const c of manifest.contributes.commands) assert.ok(c.id.startsWith(manifest.name + "."), c.id);
   const ids = new Set(manifest.contributes.commands.map((c) => c.id));
   for (const k of manifest.contributes.keybindings) assert.ok(ids.has(k.command), k.command);
-  assert.deepEqual(manifest.contributes.keybindings.map((k) => k.mac), ["cmd+alt+p", "cmd+alt+r", "cmd+alt+o", "cmd+shift+;", "cmd+alt+/"]);
+  assert.deepEqual(manifest.contributes.keybindings.map((k) => k.mac), ["cmd+alt+p", "cmd+alt+r", "cmd+alt+o", "cmd+alt+t", "cmd+shift+;", "cmd+alt+/"]);
   assert.match(readFileSync(join(repo, "plugin/id.mjs"), "utf8"), new RegExp(`PREFIX = "${manifest.name}"`));
 });
 
@@ -67,6 +67,15 @@ test("main.ts exports what plugins built on this one call", () => {
   const src = readFileSync(join(repo, "plugin/main.ts"), "utf8");
   for (const name of ["openFile", "refreshFiles", "requirePrograms", "checkPrograms"]) assert.match(src, new RegExp("export (async )?function " + name + "\\("));
   for (const name of ["openFileCommand", "refreshFilesCommand"]) assert.match(src, new RegExp("export const " + name + " = "));
+});
+
+test("symfony.ts exports the commands plugins built on this one may replace", () => {
+  const src = readFileSync(join(repo, "plugin/symfony.ts"), "utf8");
+  for (const name of ["goToRouteCommand", "goToClassCommand", "goToTemplateCommand", "goToBundleCommand", "rebuildIndexCommand"]) {
+    assert.match(src, new RegExp("export const " + name + " = commands\\.register\\("));
+  }
+  const ids = manifest.contributes.commands.map((c) => c.id);
+  for (const id of ["goToTemplate", "goToBundle"]) assert.ok(ids.includes(manifest.name + "." + id), id);
 });
 
 test("symfony.ts adds typescript-language-server to the programs the plugin looks for", () => {

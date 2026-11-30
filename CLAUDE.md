@@ -11,7 +11,8 @@ Symfony features, so users install this plugin alone, never together with tabhan
   in front of Intelephense; the `yaml` and `xml` servers are our own.
 - Forks of this plugin (e.g. tabhan-oro) change only: `plugin.json` (name, ids), `plugin/id.mjs` (PREFIX) and
   `src/server/platform.js` (extension hooks, all optional and documented in the file: `loaderFiles`, `extraFiles`,
-  `indexFile`, `usageFile`, `usageDirs`, `usages`, `target`, `definitions`, `references`, `hover`, `jsModule`). The plugin
+  `indexFile`, `usageFile`, `usageDirs`, `usages`, `target`, `definitions`, `references`, `hover`, `hoverMore`,
+  `referencesMore`, `jsModule`). The plugin
   name flows from plugin.json into the resolver (PLUGIN_NAME), storage folder and server logs.
 - Pull tabhan-php changes with `git fetch upstream && git merge upstream/develop`; keep shared files close to
   upstream so merges stay easy. A plugin built on Symfony (e.g. for a platform) forks this repo the same way.
@@ -51,6 +52,12 @@ Symfony features, so users install this plugin alone, never together with tabhan
 - JavaScript import following (decided 2026-12-01): a name an import gave, or a member of it, opens the module's
   declaration when typescript-language-server's answer is empty or stops at the import line (`js.importAt`,
   `js.exported`).
+- Controllers, templates and bundles (decided 2026-12-01): the first line of a Twig file stands for the file
+  (target `templateFile`): definition is the other file of its name (override ↔ original), else its uses;
+  references are its uses; hover has both. `#[Template]` / `@Template` without a name is guessed as Sensio did
+  (Symfony's own attribute always has a name). `'@XBundle/...'` strings in PHP are files. The usage scan also reads
+  the indexed PHP files outside `src/`. The servers write `bundles.json` and `templates.json`; Go to Template ⌘⌥T,
+  Go to Bundle (no key).
 - Later: console commands. No yaml schema validation for now.
 - Generic Symfony only: nothing specific to any product or platform built on Symfony, in code or docs.
 

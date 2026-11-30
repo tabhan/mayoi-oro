@@ -44,6 +44,59 @@ function templateFiles(index, name) {
 
 function isFile(p) { try { return fs.statSync(p).isFile(); } catch (e) { return false; } }
 
+// The folders Twig loads templates from, with the prefix of their names:
+// [{dir, prefix, override}]. templates/bundles/<Bundle>/ overrides the bundle's own folder.
+function roots(index) {
+  const root = index.root, out = [];
+  for (const p of index.twigPaths || []) out.push({ dir: p.dir, prefix: p.ns ? "@" + p.ns + "/" : "" });
+  for (const b of index.bundles || []) {
+    const prefix = "@" + b.name.replace(/Bundle$/, "") + "/";
+    out.push({ dir: path.join(root, "templates/bundles", b.name), prefix, override: true },
+      { dir: path.join(root, "app/Resources", b.name, "views"), prefix, override: true },
+      { dir: path.join(b.dir, "Resources/views"), prefix }, { dir: path.join(b.dir, "templates"), prefix });
+    if (path.basename(b.dir) === "src") out.push({ dir: path.join(path.dirname(b.dir), "templates"), prefix });
+  }
+  out.push({ dir: path.join(root, "templates"), prefix: "" }, { dir: path.join(root, "app/Resources/views"), prefix: "" });
+  return out;
+}
+
+// The names Twig loads a template file by: [{name, override}] (override: the file
+// replaces a bundle's template of that name). Empty for a file outside the template folders.
+function namesOf(index, file) {
+  const out = [];
+  const bundles = path.join(index.root, "templates/bundles") + path.sep;
+  for (const r of roots(index)) {
+    if (!file.startsWith(r.dir + path.sep)) continue;
+    if (!r.prefix && !r.override && file.startsWith(bundles)) continue; // templates/bundles/X/ is @X, not bundles/X/...
+    const name = r.prefix + file.slice(r.dir.length + 1).split(path.sep).join("/");
+    if (!out.some((x) => x.name === name)) out.push({ name, override: !!r.override });
+  }
+  return out;
+}
+
+// Every template file with its name, for pickers: [[name, file relative to the project]],
+// sorted; a template that is overridden is listed once per file, the one Twig loads first.
+function list(index) {
+  const seen = new Set(), out = [];
+  const bundles = path.join(index.root, "templates/bundles");
+  const walk = (dir, prefix, depth) => {
+    let ents;
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of ents) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (depth > 0 && e.name !== "node_modules" && p !== bundles) walk(p, prefix + e.name + "/", depth - 1); }
+      else if (e.name.endsWith(".twig") && !seen.has(p)) {
+        seen.add(p);
+        const r = path.relative(index.root, p);
+        out.push([prefix + e.name, r.startsWith("..") ? p : r.split(path.sep).join("/")]);
+      }
+    }
+  };
+  for (const r of roots(index)) walk(r.dir, r.prefix, 12);
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return out.map((x, i) => [x, i]).sort((a, b) => cmp(a[0][0], b[0][0]) || a[1] - b[1]).map((x) => x[0]);
+}
+
 // twig: paths: {dir: namespace} of the project's Twig config.
 function twigPaths(root, files) {
   const out = [];
@@ -152,6 +205,12 @@ const TAGS = new Set(["if", "else", "elseif", "endif", "for", "endfor", "in", "s
   "and", "or", "not", "is", "as", "apply", "endapply", "verbatim", "endverbatim", "do", "flush", "sandbox", "deprecated",
   "true", "false", "null", "none", "autoescape", "endautoescape", "guard", "endguard", "types", "trans", "endtrans"]);
 
+// The first line of a template stands for the template itself, where the cursor is on
+// nothing else there (the servers ask after everything else): {kind: "templateFile", file}.
+function fileTarget(pos, file) {
+  return file && pos.line === 0 ? { kind: "templateFile", file } : null;
+}
+
 // What the cursor is on in a Twig template.
 function twigTarget(text, pos) {
   const line = (text.split("\n")[pos.line] || "").replace(/\r$/, "");
@@ -185,4 +244,4 @@ function twigTarget(text, pos) {
   return null;
 }
 
-module.exports = { templateFiles, twigPaths, extensions, usages, twigTarget, isTemplateName };
+module.exports = { templateFiles, twigPaths, extensions, usages, twigTarget, fileTarget, isTemplateName, namesOf, list };

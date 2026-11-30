@@ -4,6 +4,7 @@ import { commands, editor, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 import { LAUNCHER, RESOLVER } from "./launch.mjs";
 import { classItems, declarationLine } from "./classes.mjs";
+import { bundleItems, templateItems } from "./lists.mjs";
 
 type Route = { name: string; path: string; methods: string[]; controller: string; file: string; line: number };
 type Place = { root: string; dir: string };
@@ -131,6 +132,21 @@ export async function goToClass() {
   await workspace.open(it.file, { line: src === null ? 1 : declarationLine(src, it.label) });
 }
 export const goToClassCommand = commands.register(PREFIX + ".goToClass", goToClass);
+
+// Go to Template: every Twig template by the name Twig loads it by (templates.json in the
+// storage folder). Go to Bundle: every bundle, opening its class (bundles.json).
+// Both are exported for plugins built on this one, which may dispose of them.
+async function pickFrom(what: string, name: string, items: (data: unknown) => { file: string }[], placeholder: string) {
+  const at = await storageDir(what);
+  const read = at && (await indexFiles(at, [name]));
+  if (!at || !read) return;
+  const it = await window.pick(items(read[0]), { placeholder });
+  if (it) await workspace.open(it.file, { line: 1 });
+}
+export const goToTemplateCommand = commands.register(PREFIX + ".goToTemplate",
+  () => pickFrom("Go to Template", "templates.json", templateItems, "Go to a Twig template by name"));
+export const goToBundleCommand = commands.register(PREFIX + ".goToBundle",
+  () => pickFrom("Go to Bundle", "bundles.json", bundleItems, "Go to a bundle by name"));
 
 // Toggle Twig Comment: Mayoi's Toggle Line Comment knows no Twig comment, so
 // this wraps the selected lines in {# #}, or unwraps them.
