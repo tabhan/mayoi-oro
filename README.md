@@ -143,7 +143,7 @@ mayoi plugin install tabhan/mayoi-symfony
 Installed this way, `mayoi plugin update tabhan-symfony` brings the latest release: the `main` branch only ever holds
 released versions. Other choices:
 
-- `mayoi plugin install tabhan/mayoi-symfony@v0.1.0` stays on that release; `update` does not move it.
+- `mayoi plugin install tabhan/mayoi-symfony@v0.2.0` stays on that release; `update` does not move it.
 - `mayoi plugin install tabhan/mayoi-symfony@develop` follows the development branch, which may be unstable.
 
 ## Open files in vendor
