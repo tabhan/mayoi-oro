@@ -200,6 +200,9 @@ test("exported: the declaration behind an export, and members of the exported ob
   assert.equal(js.exported("define(function(require) {\n  const X = {};\n  X.go = function() {};\n  return X;\n});\n", "default").line, 1);
   assert.equal(js.exported("function X() {}\nX.prototype.go = function() {};\nexport {X as Y};\n", "Y", "go").line, 1);
   assert.equal(js.exported("export default {\n  a: 1\n};\n", "default").line, 0);
+  assert.equal(js.exported("class Foo {}\nexport default Foo;\nfunction helper() {\n  const r = 1;\n  return r;\n}\n", "default").line, 0, "not the helper's return");
+  assert.equal(js.exported("function f() {\n  const r = 1;\n  return r;\n}\nexport default {\n  f\n};\n", "default").line, 4);
+  assert.deepEqual([...js.imports("import type { A } from 'm/a';\nimport { type B, C } from 'm/b';\n").keys()], ["A", "B", "C"]);
 });
 
 test("on its own: an imported name opens its module's declaration, a member its definition there", async () => {

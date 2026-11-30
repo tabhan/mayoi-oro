@@ -66,8 +66,8 @@ function jsModules(index, out) {
 // Writes dir/<name> when its content changed since this server wrote it; returns whether it wrote.
 function writeFile(dir, name, text, state) {
   const hash = crypto.createHash("sha1").update(text).digest("hex");
-  if (state && state[name] === hash) return false;
   const file = path.join(dir, name);
+  if (state && state[name] === hash && fs.existsSync(file)) return false;
   const tmp = file + "." + process.pid + ".tmp";
   fs.writeFileSync(tmp, text);
   fs.renameSync(tmp, file);

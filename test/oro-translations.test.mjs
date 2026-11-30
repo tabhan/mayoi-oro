@@ -72,6 +72,10 @@ test("flatten: nested keys, dotted keys, mixes of both, quoted keys and block sc
   ]);
   assert.deepEqual(trans.flatten("a.b:\n    c.d:\n        e: X\n    f: 'Y: z' # note\ng: \"Z\"\n").map((d) => [d.name, d.value]),
     [["a.b.c.d.e", "X"], ["a.b.f", "Y: z"], ["g", "Z"]]);
+  // A text on the next line, a text over several lines (a colon in it is no key), an empty key.
+  const multi = "a:\n    next:\n        The text\n    long: \"First part\n        second: part\"\n    plain: One\n        two\n    empty:\n    after: Z\n";
+  assert.deepEqual(trans.flatten(multi).map((d) => [d.name, d.line + 1, d.value]),
+    [["a.next", 2, "The text"], ["a.long", 4, "First part second: part"], ["a.plain", 6, "One two"], ["a.after", 9, "Z"]]);
 });
 
 test("files: <domain>.<locale>.yml of bundles; the index knows every key with domain and locale", () => {
@@ -115,6 +119,10 @@ test("php: ->trans() with its domain argument, array options and attribute argum
   assert.equal(trans.thirdArg(", ['a' => f(1, 2)], 'validators')"), "validators");
   assert.equal(trans.thirdArg(", [], $domain)"), null);
   assert.equal(trans.thirdArg(")"), null);
+  const dom = (line) => trans.domainsOf("php", "<?php\n" + line, line, 1, line.indexOf("'acme") + 1, line.lastIndexOf("'"), "/p/src/A.php", index);
+  assert.deepEqual(dom("    $message = 'acme.trans.shared.title';"), ["messages"], "a variable is no constraint option");
+  assert.deepEqual(dom("    new NotBlank(message: 'acme.trans.shared.title');"), ["validators"]);
+  assert.deepEqual(dom("    ['message' => 'acme.trans.shared.title']"), ["validators"]);
 });
 
 test("javascript: __('key') and _.__('key') use the configured JavaScript domains", async () => {

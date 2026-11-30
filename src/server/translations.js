@@ -46,28 +46,57 @@ function flatten(text) {
   const src = text.split("\n");
   const out = [];
   const stack = []; // [{indent, prefix}]
-  for (const l of ls) {
+  let skip = -1; // indent of a leaf whose text goes on below it
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    if (skip >= 0) { if (l.indent > skip) continue; skip = -1; }
     if (l.key === null || l.dash) continue;
     while (stack.length && stack[stack.length - 1].indent >= l.indent) stack.pop();
     const name = (stack.length ? stack[stack.length - 1].prefix + "." : "") + l.key;
-    if (!l.value) { stack.push({ indent: l.indent, prefix: name }); continue; }
-    if (/^[{[]/.test(l.value) || /^[&*!]/.test(l.value)) continue; // not a text
-    let value;
-    if (/^[|>][-+0-9]*$/.test(l.value)) {
+    let value = l.value;
+    const next = ls[i + 1];
+    if (!value) {
+      // Keys below it; else a text that starts on the next line; else nothing.
+      if (!next || next.indent <= l.indent || next.key !== null || next.dash) { stack.push({ indent: l.indent, prefix: name }); continue; }
+    }
+    if (/^[{[]/.test(value) || /^[&*!]/.test(value)) continue; // not a text
+    if (/^[|>][-+0-9]*$/.test(value)) {
       // A block scalar: the lines below, deeper than the key.
       const part = [];
-      for (let i = l.line + 1; i < src.length; i++) {
-        const raw = src[i].replace(/\r$/, "");
+      for (let n = l.line + 1; n < src.length; n++) {
+        const raw = src[n].replace(/\r$/, "");
         if (raw.trim() && raw.length - raw.trimStart().length <= l.indent) break;
         part.push(raw.trim());
       }
-      value = part.join(l.value[0] === ">" ? " " : "\n").trim();
-    } else value = yaml.unquote(l.value);
+      value = part.join(value[0] === ">" ? " " : "\n").trim();
+    } else {
+      // A plain or quoted text may go on over deeper lines.
+      const part = value ? [value] : [];
+      for (let n = l.line + 1; n < src.length; n++) {
+        const raw = src[n].replace(/\r$/, "");
+        if (!raw.trim()) { if (!part.length) break; continue; }
+        if (raw.length - raw.trimStart().length <= l.indent) break;
+        const q = part.length ? part[0][0] : raw.trim()[0];
+        const open = (q === "'" || q === '"') && !closed(part.join(" "), q);
+        if (part.length && !open && (q === "'" || q === '"')) break;
+        if (part.length && !open && /^(#|[^\s#'"][^#]*?:(\s|$))/.test(raw.trim())) break; // a key or a comment, not more text
+        part.push(raw.trim());
+      }
+      skip = part.length > (value ? 1 : 0) ? l.indent : -1;
+      value = yaml.unquote(part.join(" "));
+    }
     const quoted = l.keyLen > l.key.length ? 1 : 0;
     const last = l.key.slice(l.key.lastIndexOf(".") + 1);
     out.push({ name, line: l.line, character: l.keyCol + l.keyLen - quoted - last.length, length: last.length, value });
   }
   return out;
+}
+
+// Whether a text that opens with the quote q also closes with it.
+function closed(s, q) {
+  const body = s.slice(1);
+  const m = q === "'" ? /^(?:[^']|'')*'\s*$/.exec(body) : /^(?:[^"\\]|\\.)*"\s*$/.exec(body);
+  return !!m;
 }
 
 function indexFile(index, file, text) {
@@ -137,7 +166,7 @@ function domainsOf(lang, text, line, lineNo, start, end, file, index) {
   }
   if (lang === "php") {
     if (/(?:->|::)\s*trans\(\s*$/.test(before)) { const d = thirdArg(after); if (d) return [d]; }
-    if (/\bmessage\w*\s*(?::|=>?)\s*$/i.test(before) || /\bextends\s+\\?(?:[\w\\]*\\)?Constraint\b/.test(text) || /\/Validator\/Constraints?\//.test(f)) return ["validators"];
+    if (/(?:['"]\w*message\w*['"]\s*=>|\bmessage\w*:)\s*$/i.test(before) || /\bextends\s+\\?(?:[\w\\]*\\)?Constraint\b/.test(text) || /\/Validator\/Constraints?\//.test(f)) return ["validators"];
     return ["messages"];
   }
   if (lang === "yaml" || lang === "xml") {
