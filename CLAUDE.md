@@ -69,6 +69,9 @@ Symfony features, so users install this plugin alone, never together with tabhan
 - Diagnostics show only as underlines, the status-bar count and **Show Problems**: no scrollbar marks, no file-tree
   colouring. No progress UI for language servers (server logs go to **Plugins → Show Plugin Log**).
 - `mayoi plugin install` takes one source per call.
+- One language server per language (`serverContrib(languageOf(d))`); `.yml`/`.yaml` are `yaml`, `.xml` is `xml`.
+- An SSH folder runs the resolver as one remote command line: keep each resolver well under 128 KiB (the server is
+  embedded brotli+base64 for this; currently ~32 KB).
 - JS plugins run in moejs (no Node, no `require`); npm deps are bundled with `mayoi plugin pack`. JS plugins cannot
   see LSP messages.
 - Limitations are documented in the README; do not file upstream issues unless the user asks.
