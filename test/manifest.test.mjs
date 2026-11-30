@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { build } from "../scripts/build.mjs";
+import { build, launchModule } from "../scripts/build.mjs";
 import { repo } from "./helpers.mjs";
 
 const manifest = JSON.parse(readFileSync(join(repo, "plugin.json"), "utf8"));
@@ -52,6 +52,10 @@ test("commands and shortcuts use the plugin's prefix; main exists", () => {
 
 test("main.ts exports what plugins built on this one call", () => {
   const src = readFileSync(join(repo, "plugin/main.ts"), "utf8");
-  for (const name of ["openFile", "refreshFiles"]) assert.match(src, new RegExp("export async function " + name + "\\("));
+  for (const name of ["openFile", "refreshFiles", "requirePrograms", "checkPrograms"]) assert.match(src, new RegExp("export (async )?function " + name + "\\("));
   for (const name of ["openFileCommand", "refreshFilesCommand"]) assert.match(src, new RegExp("export const " + name + " = "));
+});
+
+test("plugin/launch.mjs holds the current launcher (run node scripts/build.mjs)", () => {
+  assert.equal(readFileSync(join(repo, "plugin/launch.mjs"), "utf8"), launchModule());
 });

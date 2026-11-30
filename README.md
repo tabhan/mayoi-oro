@@ -20,7 +20,20 @@ folders on. Intelephense runs where the files are.
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
 - Intelephense: `npm install -g intelephense`
 
-If Intelephense is missing, Mayoi shows `npm install -g intelephense` when you open a PHP file.
+The plugin offers to install what is missing. When a folder opens, it looks for Intelephense on the folder's
+machine, where the server would look: in the folder of the `node` it finds, then on the `PATH`. If it is not there,
+a notification says so with an **Install** button, which runs `npm install -g intelephense` on that machine (the SSH
+host for a remote folder) and shows npm's error if it fails. Afterwards, restart the server from
+**Plugins → Show Language Servers** (the notification opens that list), or reopen the folder: a plugin cannot restart
+a language server itself.
+
+- The notification comes once per folder for the same missing program. **Install Missing Language Servers** in the
+  command palette checks again at any time.
+- With the `path` setting naming another program or path, the plugin checks that one and only reports it missing;
+  it never installs over your own choice.
+- Without npm on that machine, the notification shows the command to run instead.
+
+Mayoi itself also shows `npm install -g intelephense` when you open a PHP file and the program is missing.
 
 ## Install
 

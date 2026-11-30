@@ -1,5 +1,5 @@
 # Finds node without relying on the editor's PATH (nvm, volta, fnm, asdf only
-# set it in interactive shells), then runs the resolver script given as $1.
+# set it in interactive shells), then runs the script given as $1 with the remaining arguments.
 # Embedded into plugin.json by scripts/build.mjs; no dollar-brace sequences.
 n=$(command -v node 2>/dev/null)
 d=$NVM_DIR
@@ -21,7 +21,9 @@ if [ -z "$n" ]; then
   done
 fi
 if [ -z "$n" ]; then
-  echo "tabhan-php: node not found. Install Node.js (for example with nvm) on this machine." >&2
+  echo "$0: node not found. Install Node.js (for example with nvm) on this machine." >&2
   exit 127
 fi
-exec "$n" -e "$1"
+s=$1
+shift
+exec "$n" -e "$s" "$@"
