@@ -97,3 +97,16 @@ test("mode index: the resolver and the server build the index files without a la
   assert.ok(classItems(JSON.parse(read("classes.json"))).length > 5);
   assert.equal(read("reindex.done"), "token-2");
 });
+
+test("mode html: a server for a platform's templates; it has no answers of its own", async () => {
+  const launch = runServerResolver("tabhan-symfony.yaml", root);
+  const c = new Client({ ...launch, args: [launch.args[0], "html", root] }, root);
+  try {
+    const init = await c.initialize();
+    assert.equal(init.serverInfo.name, "tabhan-symfony-html");
+    c.open("templates/page.html", "html", "<p><%- _.__('x') %></p>\n");
+    const at = { textDocument: { uri: c.uri("templates/page.html") }, position: { line: 0, character: 16 } };
+    assert.deepEqual(await c.request("textDocument/definition", at), []);
+    assert.equal(await c.request("textDocument/hover", at), null);
+  } finally { c.kill(); }
+});

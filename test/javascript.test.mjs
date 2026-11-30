@@ -2,7 +2,7 @@
 // typescript-language-server's when it is installed (the proxy in front of it).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -15,10 +15,11 @@ const js = require("../src/server/js.js");
 const ID = "tabhan-symfony.javascript";
 const APP = "assets/app.js";
 const AMD = "assets/legacy.js";
+const SHOP = "assets/shop.js";
 const installed = spawnSync("sh", ["-c", "command -v typescript-language-server"]).status === 0;
 
 // An upstream server that answers definitions on the first line with nothing
-// and elsewhere with line 100 of the same file.
+// and elsewhere with line 100 of the same file (line 2 in shop.js).
 const FAKE = `#!/usr/bin/env node
 let buf = Buffer.alloc(0);
 const send = (m) => { const b = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...m })); process.stdout.write("Content-Length: " + b.length + "\\r\\n\\r\\n"); process.stdout.write(b); };
@@ -34,7 +35,11 @@ process.stdin.on("data", (c) => {
     if (m.id === undefined) continue;
     const p = m.params || {};
     if (m.method === "initialize") send({ id: m.id, result: { capabilities: { definitionProvider: true, hoverProvider: true, renameProvider: true }, serverInfo: { name: "fake" } } });
-    else if (m.method === "textDocument/definition") send({ id: m.id, result: p.position.line === 0 ? [] : [{ uri: p.textDocument.uri, range: { start: { line: 99, character: 0 }, end: { line: 99, character: 1 } } }] });
+    else if (m.method === "textDocument/definition") {
+      // shop.js: it stops at the import on the second line, as a server that cannot resolve the module does.
+      const line = /shop\\.js$/.test(p.textDocument.uri) ? 1 : 99;
+      send({ id: m.id, result: p.position.line === 0 ? [] : [{ uri: p.textDocument.uri, range: { start: { line, character: 0 }, end: { line, character: 1 } } }] });
+    }
     else if (m.method === "textDocument/hover") send({ id: m.id, result: { contents: { kind: "markdown", value: "fake hover" } } });
     else send({ id: m.id, result: null });
   }
@@ -57,6 +62,7 @@ before(async () => {
     if (c === real) { try { await c.initialize(); } catch (e) { real.kill(); real = null; continue; } } else await c.initialize();
     c.open(APP, "javascript");
     c.open(AMD, "javascript");
+    c.open(SHOP, "javascript");
   }
 });
 
@@ -136,18 +142,18 @@ test("on its own: AMD dependencies and require() open their files", async () => 
 
 test("on its own: other strings and code have no answer; hover names the file", async () => {
   assert.deepEqual(await def(alone, APP, "'not a module'"), []);
-  assert.deepEqual(await def(alone, APP, "greet(note)", 1), []);
+  assert.deepEqual(await def(alone, APP, "who = greet", 1), []);
   assert.deepEqual(await def(alone, AMD, "'use strict'"), []);
   const h = await alone.request("textDocument/hover", alone.at(AMD, "'widget-kit'", 3));
   assert.equal(h.contents.value, "**module** `widget-kit` — `node_modules/widget-kit/dist/index.js`");
-  assert.equal(await alone.request("textDocument/hover", alone.at(APP, "greet(note)", 1)), null);
+  assert.equal(await alone.request("textDocument/hover", alone.at(APP, "who = greet", 1)), null);
 });
 
 test("proxy: the upstream server answers code and its capabilities pass through", async () => {
   const init = await proxied.request("textDocument/definition", proxied.at(APP, "greet(note)", 1));
   assert.deepEqual(places(root, init), ["assets/app.js:100"]);
   assert.deepEqual(await def(proxied, APP, "'not a module'"), ["assets/app.js:100"]);
-  assert.equal((await proxied.request("textDocument/hover", proxied.at(APP, "greet(note)", 1))).contents.value, "fake hover");
+  assert.equal((await proxied.request("textDocument/hover", proxied.at(APP, "who = greet", 1))).contents.value, "fake hover");
 });
 
 test("proxy: a module name is the upstream's when it has an answer, else ours", async () => {
@@ -160,11 +166,58 @@ test("proxy: a module name is the upstream's when it has an answer, else ours", 
 
 test("with typescript-language-server: code and module names both work", { skip: !installed }, async (t) => {
   if (!real) return t.skip("typescript-language-server found no TypeScript 5 or 6");
-  assert.deepEqual(await def(real, APP, "greet(note)", 1), ["assets/app.js:1"]);
+  assert.deepEqual(await def(real, APP, "greet(note)", 1), ["assets/lib/greet.js:1"]);
   assert.deepEqual(await def(real, APP, "greet(note)", 7), ["assets/app.js:7"]);
   const r = await def(real, APP, "'./lib/greet'");
   assert.equal(r.length, 1);
   assert.match(r[0], /^assets\/lib\/greet\.js:1$/);
   const h = await real.request("textDocument/hover", real.at(APP, "greet(note)", 1));
   assert.match(JSON.stringify(h.contents), /greet/);
+});
+
+test("import bindings: local name, module and exported name of each form", () => {
+  const src = "import A from 'm/a';\nimport B, {c as d,\n  e} from \"m/b\";\nimport * as N from 'm/n';\nconst R = require('m/r');\n"
+    + "const {x, y: z} = require('m/x');\ndefine(['m/one', 'm/two'], function(One, Two) {});\n";
+  const got = [...js.imports(src)].map(([k, v]) => [k, v.module, v.name, v.line, v.endLine]);
+  assert.deepEqual(got, [["A", "m/a", "default", 0, 0], ["d", "m/b", "c", 1, 2], ["e", "m/b", "e", 1, 2], ["B", "m/b", "default", 1, 2],
+    ["N", "m/n", "*", 3, 3], ["R", "m/r", "default", 4, 4], ["x", "m/x", "x", 5, 5], ["z", "m/x", "y", 5, 5],
+    ["One", "m/one", "default", 6, 6], ["Two", "m/two", "default", 6, 6]]);
+  const at = (needle, off = 1) => js.target(src + "A.go(d); other.A; N.thing;\n", { line: 7, character: (src.split("\n")[7] || "A.go(d); other.A; N.thing;").indexOf(needle) + off });
+  assert.equal(at("A.go").module, "m/a");
+  assert.deepEqual([at("go(").module, at("go(").member], ["m/a", "go"]);
+  assert.deepEqual([at("d)").module, at("d)").name], ["m/b", "c"]);
+  assert.equal(at("other.A", 6), null, "a member of something else");
+  assert.equal(at("other"), null);
+});
+
+test("exported: the declaration behind an export, and members of the exported object or class", () => {
+  const settings = readFileSync(join(root, "assets/lib/settings.js"), "utf8");
+  assert.deepEqual(js.exported(settings, "default"), { line: 7, character: 6, found: true });
+  assert.deepEqual(js.exported(settings, "default", "getRate"), { line: 10, character: 4, found: true }, "not the helper's above");
+  assert.deepEqual(js.exported(settings, "rate"), { line: 15, character: 16, found: true });
+  assert.equal(js.exported(settings, "default", "nope").found, false);
+  assert.equal(js.exported("module.exports = {\n  go: function() {}\n};\n", "default", "go").line, 1);
+  assert.equal(js.exported("define(function(require) {\n  const X = {};\n  X.go = function() {};\n  return X;\n});\n", "default").line, 1);
+  assert.equal(js.exported("function X() {}\nX.prototype.go = function() {};\nexport {X as Y};\n", "Y", "go").line, 1);
+  assert.equal(js.exported("export default {\n  a: 1\n};\n", "default").line, 0);
+});
+
+test("on its own: an imported name opens its module's declaration, a member its definition there", async () => {
+  assert.deepEqual(await def(alone, SHOP, "settings.getRate", 2), ["assets/lib/settings.js:8"]);
+  assert.deepEqual(await def(alone, SHOP, "getRate", 2), ["assets/lib/settings.js:11"]);
+  assert.deepEqual(await def(alone, SHOP, "+ r;", 2), ["assets/lib/settings.js:16"]);
+  assert.deepEqual(await def(alone, SHOP, "new View", 5), ["assets/lib/view.js:3"]);
+  assert.deepEqual(await def(alone, SHOP, "label(", 2), ["assets/lib/view.js:8"], "a static member of X.extend({...}, {...})");
+  assert.deepEqual(await def(alone, SHOP, "missing", 2), [], "an unknown member");
+  const h = await alone.request("textDocument/hover", alone.at(SHOP, "getRate", 2));
+  assert.equal(h.contents.value, "**module** `./lib/settings` · `getRate` — `assets/lib/settings.js:11`\n```javascript\ngetRate: function(name) {\n```");
+});
+
+test("proxy: an answer that stops at the import line is followed into the module", async () => {
+  assert.deepEqual(await def(proxied, SHOP, "settings.getRate", 2), ["assets/lib/settings.js:8"]);
+  assert.deepEqual(await def(proxied, SHOP, "getRate", 2), ["assets/lib/settings.js:11"]);
+  assert.deepEqual(await def(proxied, SHOP, "+ r;", 2), ["assets/lib/settings.js:16"]);
+  assert.deepEqual(await def(proxied, SHOP, "new View", 5), ["assets/shop.js:2"], "not View's import line: the upstream answer stays");
+  assert.deepEqual(await def(proxied, SHOP, "missing", 2), ["assets/shop.js:2"], "nothing of ours: forwarded");
+  assert.deepEqual(await def(proxied, APP, "greet(note)", 1), ["assets/app.js:100"], "an answer elsewhere stays");
 });

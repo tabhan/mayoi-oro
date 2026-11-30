@@ -29,12 +29,16 @@ module.exports = {
   // beyond *.twig and *.php.
   usageFile(file) { void file; return false; },
 
+  // More folders the usage scan walks (it reads their *.twig, *.php and usageFile files),
+  // beyond the template folders and the project's src/.
+  usageDirs(index) { void index; return []; },
+
   // Usages in a file of the usage scan: [{type, id, line, character, length}].
   // They join index.usages().list next to templates and routes.
   usages(index, text, file) { void index; void text; void file; return []; },
 
   // The target under the cursor, after the default logic: lang is yaml, xml,
-  // php, twig or javascript, base the default target (or null). Returns a target that
+  // php, twig, javascript or html, base the default target (or null; always null for html). Returns a target that
   // replaces it, or nothing to keep it. For javascript it is first called while
   // the index may still be building and must find its targets from the text.
   target(lang, text, pos, file, index, base) { void lang; void text; void pos; void file; void index; void base; return null; },

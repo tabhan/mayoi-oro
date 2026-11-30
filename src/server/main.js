@@ -1,4 +1,5 @@
-// Entry: node server.js <yaml|xml|twig|php|javascript|index> [root]
+// Entry: node server.js <yaml|xml|twig|php|javascript|html|index> [root]
+// html: a server for a platform's HTML templates; it answers only what platform.target finds.
 // yaml, xml, twig: a language server for config files and templates.
 // php: a proxy in front of Intelephense (TABHAN_SYMFONY_UPSTREAM holds its
 // launch as JSON) that answers Symfony lookups and forwards everything else.
@@ -112,8 +113,9 @@ function startIndex(rootUri, rootPath) {
   return index.build().then(() => writeClasses(t), (e) => log("index failed: " + (e && e.stack || e)));
 }
 
+// html has no targets of its own: a platform may read its templates (platform.target).
 const targetOf = { yaml: cursor.yamlTarget, xml: cursor.xmlTarget, php: cursor.phpTarget, twig: cursor.twigTarget,
-  javascript: js.target }[mode];
+  javascript: js.target, html: () => null }[mode];
 const proxied = mode === "php" || mode === "javascript" && !!process.env.TABHAN_SYMFONY_UPSTREAM;
 
 async function target(params) {
@@ -225,9 +227,15 @@ function proxy() {
         if (!t) return forward();
         const locs = await lookup.definitionsOf(index, t, file);
         if (!locs.length) return forward();
-        if (t.kind === "jsModule" && !lookup.jsModule(index, t, file).own) {
+        if (t.kind === "jsImport" || t.kind === "jsModule" && !lookup.jsModule(index, t, file).own) {
           // Node's rules are the upstream server's too: its answer wins, ours is for when it has none.
-          waiting.set(key(m.id), (r) => (r.error || !r.result || Array.isArray(r.result) && !r.result.length ? { id: m.id, result: locs } : r));
+          // For a name a module gave, none also means it stopped at the import in this file.
+          waiting.set(key(m.id), (r) => {
+            const got = r.error || !r.result ? [] : [].concat(r.result);
+            const stuck = (l) => t.kind === "jsImport" && (l.uri || l.targetUri) === m.params.textDocument.uri
+              && ((l.targetSelectionRange || l.range).start.line >= t.line && (l.targetSelectionRange || l.range).start.line <= t.endLine);
+            return got.length && !got.every(stuck) ? r : { id: m.id, result: locs };
+          });
           return forward();
         }
         send({ id: m.id, result: locs });
