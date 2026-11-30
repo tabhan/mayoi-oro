@@ -58,3 +58,9 @@ test("commands and shortcuts use the plugin's prefix; main exists", () => {
   assert.deepEqual(manifest.contributes.keybindings.map((k) => k.mac), ["cmd+alt+p", "cmd+alt+r", "cmd+alt+/"]);
   assert.match(readFileSync(join(repo, "plugin/id.mjs"), "utf8"), new RegExp(`PREFIX = "${manifest.name}"`));
 });
+
+test("main.ts exports what plugins built on this one call", () => {
+  const src = readFileSync(join(repo, "plugin/main.ts"), "utf8");
+  for (const name of ["openFile", "refreshFiles"]) assert.match(src, new RegExp("export async function " + name + "\\("));
+  for (const name of ["openFileCommand", "refreshFilesCommand"]) assert.match(src, new RegExp("export const " + name + " = "));
+});
