@@ -209,16 +209,17 @@ async function rebuild(token) {
     log("rebuilding the index");
     await index.rebuildAll();
   } catch (e) { failed = String(e && e.message || e); log("rebuild failed: " + (e && e.stack || e)); }
-  // The usages of the new index, before the first request for them; then what the old index leaves.
-  setTimeout(() => index.usages().then(tidy, (e) => log(String(e))), 300).unref();
-  if (!holdsLease()) return;
-  saveCache();
-  try {
-    await writeSide(true);
-    await writeClasses(t);
-  } catch (e) { failed = failed || String(e && e.message || e); log("rebuild failed: " + (e && e.stack || e)); }
-  // Also after a failure, as "<token> fail <message>": the command waits for this.
-  try { writeFile("reindex.done", failed ? token + " fail " + failed.split("\n")[0] : token); } catch (e) { log(e.message); }
+  if (holdsLease()) {
+    saveCache();
+    try {
+      await writeSide(true);
+      await writeClasses(t);
+    } catch (e) { failed = failed || String(e && e.message || e); log("rebuild failed: " + (e && e.stack || e)); }
+    // Also after a failure, as "<token> fail <message>": the command waits for this.
+    try { writeFile("reindex.done", failed ? token + " fail " + failed.split("\n")[0] : token); } catch (e) { log(e.message); }
+  }
+  // Then the usages of the new index, before the first request for them, and what the old index leaves.
+  index.usages().then(tidy, (e) => log(String(e)));
 }
 function watchStorage() {
   reindexSeen = readToken(); // a token from before this server started is not for it
@@ -244,9 +245,12 @@ function startIndex(rootUri, rootPath) {
   return index.build().then(() => {
     const saving = saveCache();
     writeRoutes();
-    // Read the usages before the first request for them; then give back what the reading left.
-    if (mode !== "index") setTimeout(() => index.usages().then(tidy, (e) => log(String(e))), 1000).unref();
-    return Promise.all([writeClasses(t), saving]);
+    if (mode === "index") return Promise.all([writeClasses(t), saving]);
+    // A second later the usages, before the first request for them (which would wait for the
+    // scan); then what the reading left is given back, and the class list is made, which
+    // only a picker waits for.
+    setTimeout(() => index.usages().then(tidy, (e) => log(String(e))).then(() => writeClasses(t)), 1000).unref();
+    return saving;
   }, (e) => log("index failed: " + (e && e.stack || e)));
 }
 
