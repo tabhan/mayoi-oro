@@ -200,15 +200,17 @@ folders on. The servers run where the files are.
 Without Intelephense, PHP files get only the Symfony names in strings; without typescript-language-server,
 JavaScript files get only module names and the names imports give.
 
-The plugin offers to install what is missing. When a folder opens, it looks for both programs on the folder's
-machine, where the servers would look: in the folder of the `node` it finds, then on the `PATH`. If one is not
-there, a notification says so with an **Install** button, which runs `npm install -g` with the missing packages on
-that machine (the SSH host for a remote folder) and shows npm's error if it fails. Afterwards, restart the servers
-from **Plugins → Show Language Servers** (the notification opens that list), or reopen the folder: a plugin cannot
-restart a language server itself.
+The plugin offers to install what is missing. When a folder with a `composer.json` opens, it looks for both
+programs on the folder's machine, where the servers would look: in the folder of the `node` it finds, then on the
+`PATH`. In any other folder it looks only once you open a PHP or JavaScript file, and only for the program that
+serves it. If one is not there, a notification says so with an **Install** button, which runs `npm install -g` with
+the missing packages on that machine (the SSH host for a remote folder) and shows npm's error if it fails.
+Afterwards, restart the servers from **Plugins → Show Language Servers** (the notification opens that list), or
+reopen the folder: a plugin cannot restart a language server itself.
 
-- The notification comes once per folder for the same missing programs. **Install Missing Language Servers** in the
-  command palette checks again at any time.
+- The notification is a toast that goes away after 20 seconds. If you did not answer it, it comes back the next time
+  you open the folder in a new Mayoi session, three times in all for the same missing programs. **Install Missing
+  Language Servers** in the command palette checks again at any time.
 - With the `path` or `javascriptPath` setting naming another program or path, the plugin checks that one and only
   reports it missing; it never installs over your own choice.
 - Without npm on that machine, the notification shows the command to run instead.
@@ -237,26 +239,41 @@ The list comes from file names, without reading the files: the PSR-4 and PSR-0 f
 `vendor/composer/autoload_psr4.php` and `autoload_namespaces.php` (a file whose name starts with a capital letter is
 a class; `Resources` and `node_modules` folders are skipped), plus the class map. The language servers write it to
 `classes.json` in the storage folder when they start, after a PHP file is saved, and on **Rebuild Index**. A class
-file added outside the editor shows up after one of those. On a project with 104,000 class files the list takes
-0.7 s to make and is 4.9 MB; the command reads it again only when it changed.
+file added outside the editor shows up after one of those.
+
+On a project with 104,000 class files the list takes 0.7 s to make and is 4.9 MB. Next to it the servers write
+`classes.items.json` (15 MB there): the same list as the pick box's items. The command only reads and parses that
+file, since making 104,000 items takes seconds in a plugin's JavaScript, and it reads the file again only when it
+changed. The class's file opens first and the cursor then goes to the declaration, found in the editor's text.
+Each use writes its timings to the plugin log (**Plugins → Show Plugin Log**), as
+`index: classes.items.json (15263544 characters): read 610 ms, parse 190 ms, items 0 ms; 800 ms` and
+`Go to Class: 104492 classes; list 812 ms, hand-off 240 ms; 1052 ms`.
 
 ## Rebuild Index
 
 **Rebuild Index** (⇧⌘;, Ctrl+Shift+;) makes the plugin's language servers build their index of bundles, config files,
 routes and classes again from nothing, and lists the files of **Open File** again. Use it after `composer install`,
-after switching branches, or when a new bundle or config folder is not found. A spinner shows in the status bar
-while it runs, and a notification says when it is done.
+after switching branches, or when a new bundle or config folder is not found. The status bar shows what it is
+doing (**Waiting for the language servers…**, then **Indexing the project…**), and a notification says how it ended:
+
+- **Index rebuilt.**
+- **Rebuild Index failed:** with the reason, when the build failed or did not finish within 120 s.
+- **Lost the connection to** the host, when an SSH folder's machine stopped answering. Reconnect and run it again.
+
+Running the command while a build is under way, from this command or from a **Go to** command that found no index,
+joins that build instead of starting another.
 
 A plugin command cannot send a language server a message, so the command writes a token to the `reindex` file of
 the storage folder. Every running server of the plugin watches that file, answers in `reindex.ack`, rebuilds, and
-writes the token to `reindex.done`. This works in SSH folders: the servers run on the host, and the command writes
-the file there.
+writes the token and the result to `reindex.done`. This works in SSH folders: the servers run on the host, and the
+command writes the file there.
 
-When no server answers within 3 s, because no PHP, YAML, XML, Twig or JavaScript file is open and Mayoi has started
-none, the command builds the index itself: it runs the servers' script once on the folder's machine, which writes the
-same files and ends. **Go to Route**, **Go to Class**, **Go to Template** and **Go to Bundle** do the same when
-their list is missing, so they work in a folder where no file was opened yet. A plugin cannot start a language
-server; those start when a file of their language opens.
+Mayoi starts a language server when a file of its language opens. When no PHP, YAML, XML, Twig or JavaScript file
+was opened in the folder since Mayoi started, there is no server to wait for, and the command builds the index
+itself at once: it runs the servers' script once on the folder's machine, which writes the same files and ends. It
+does the same when a server should be running but does not answer within 10 s. **Go to Route**, **Go to Class**,
+**Go to Template** and **Go to Bundle** build the index this way when their list is missing, so they work in a
+folder where no file was opened yet. A plugin cannot start a language server.
 
 Intelephense keeps its own index of PHP code, which this command does not touch: see
 [How indexing works](#how-indexing-works).
@@ -275,10 +292,19 @@ Ignored folders stay out because Git ignores them, and `var/`, `public/media/` a
 Git repository, `var/`, `public/media/` and `public/bundles/` are left out. The `openFileExcludes` setting leaves out
 more, as globs relative to the folder: `["vendor/**/docs", "public/build"]`.
 
-The list is made on the folder's machine (the SSH host for a remote folder) the first time you use a command, and
-again in the background once it is a minute old. Search ranks as Quick Open does: the file name first, so
-`Order.php` puts a file of exactly that name on top, and a folder narrows it, as `Entity/Order`. With nothing typed,
-the files you opened recently come first.
+The list is made on the folder's machine (the SSH host for a remote folder). In a folder with a `composer.json` it
+is made a few seconds after the folder opens, so the first **Open File** has it; elsewhere, the first time you use
+the command. Once the list is a minute old, the next **Open File** lists Git's files again in the background. The
+vendor directory's files, most of the list, are listed again only when Composer installed or updated
+(`composer.lock` or `vendor/composer/installed.json` changed), or with **Refresh File List (incl. vendor)**.
+
+Search ranks as Quick Open does: the file name first, so `Order.php` puts a file of exactly that name on top, and a
+folder narrows it, as `Entity/Order`. With nothing typed, the files you opened recently come first, then the
+folder's files by path, then the vendor directory's.
+
+Each **Open File** writes its timings to the plugin log (**Plugins → Show Plugin Log**), as
+`Open File: 131997 files; list 0 ms, items 3 ms, hand-off 180 ms; 183 ms`: the time to get the list, to put the
+recent files first, and to hand the list to Mayoi's pick box.
 
 To use ⌘P (or ⌘N) for it instead of Mayoi's own Quick Open (or New File), bind it in `keybindings.json`
 (**File → Open Keyboard Shortcuts (JSON)**, or `keybindings.json` at the bottom of the settings sidebar):

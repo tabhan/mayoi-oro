@@ -3,64 +3,110 @@
 // leaves out when Git ignores it.
 import { commands, events, process, settings, storage, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
-import { LIST_SCRIPT, exclude, fileItems, parseList, remember, vendorDir } from "./files.mjs";
+import { LIST_SCRIPT, excludeEre, fileItems, parseListing, remember, vendorDir } from "./files.mjs";
 import { LAUNCHER } from "./launch.mjs";
-import { CHECK, missing, missingKey, npmError, report, wanted } from "./programs.mjs";
+import { pickLarge, timer } from "./pick.mjs";
+import { CHECK, asked, forLanguage, missing, missingKey, npmError, report, shouldAsk, wanted } from "./programs.mjs";
 
 const RECENT = "recentFiles";
-type List = { all: string[]; paths: string[]; at: number };
+type Item = { label: string };
+// A folder's files as pick items: Git's files and the vendor directory's, each sorted. version
+// changes when Composer installs; excludes is what was left out; items is the list last shown.
+type List = { project: Item[]; vendor: Item[]; version: string; excludes: string; at: number; items?: Item[]; itemsKey?: string };
 const lists = new Map<string, List>(); // folder -> its files
-const loading = new Map<string, Promise<List>>();
+const loading = new Map<string, { full: boolean; done: Promise<List> }>();
+const vendors = new Map<string, Promise<string>>(); // folder -> its vendor directory
 
-// Lists the files of root; paths are relative to it, and process.run runs there.
-async function load(root: string): Promise<List> {
-  let composer = "";
-  try { composer = await workspace.readFile(root + "/composer.json"); } catch (e) { /* none */ }
-  const vendor = vendorDir(composer);
-  const r = await process.run("sh", ["-c", LIST_SCRIPT, PREFIX, vendor], { cwd: root, timeout: 120000 });
-  if (r.code !== 0 && !r.stdout) throw new Error(r.stderr || "listing files failed");
-  const all = parseList(r.stdout);
-  const list = { all, paths: exclude(all, settings.get("openFileExcludes")), at: Date.now() };
+function vendorOf(root: string) {
+  let v = vendors.get(root);
+  if (!v) {
+    v = workspace.readFile(root + "/composer.json").then(vendorDir, () => "vendor");
+    vendors.set(root, v);
+  }
+  return v;
+}
+
+// Runs the listing script in root (process.run runs there; paths are relative to it).
+async function listing(root: string, parts: string, ere: string) {
+  const t = timer();
+  const r = await process.run("sh", ["-c", LIST_SCRIPT, PREFIX, await vendorOf(root), parts, ere], { cwd: root, timeout: 120000 });
+  if (r.code !== 0 || !r.stdout) throw new Error(r.stderr.trim() || "listing files failed");
+  t.lap("list");
+  const out = parseListing(r.stdout);
+  t.lap("parse");
+  console.log("Open File: listed " + parts + " (" + ((out.project || []).length + (out.vendor || []).length) + " files, "
+    + r.stdout.length + " characters): " + t.text());
+  return out;
+}
+
+// Lists the files of root. Unless full is set, the vendor directory's files are kept while
+// Composer did not install or update: they are most of the list and seldom change.
+async function load(root: string, full: boolean): Promise<List> {
+  const ere = excludeEre(settings.get("openFileExcludes"));
+  const old = lists.get(root);
+  const keep = !full && old && old.excludes === ere ? old : null;
+  const out = await listing(root, keep ? "project" : "project vendor", ere);
+  let vendor = keep ? keep.vendor : out.vendor || [];
+  if (keep && out.version !== keep.version) vendor = (await listing(root, "vendor", ere)).vendor || [];
+  const list = { project: out.project || [], vendor, version: out.version, excludes: ere, at: Date.now() };
   lists.set(root, list);
   return list;
 }
 
-function loadOnce(root: string) {
-  let p = loading.get(root);
-  if (!p) {
-    p = load(root).finally(() => loading.delete(root));
-    loading.set(root, p);
-  }
-  return p;
+function loadOnce(root: string, full: boolean): Promise<List> {
+  const now = loading.get(root);
+  if (now && (now.full || !full)) return now.done;
+  const run = { full, done: (now ? now.done.catch(() => null) : Promise.resolve(null)).then(() => load(root, full)) };
+  run.done.then(() => {}, () => {}).then(() => { if (loading.get(root) === run) loading.delete(root); });
+  loading.set(root, run);
+  return run.done;
 }
 
-// The file list: cached per folder, refreshed in the background once older than a minute.
-async function files(): Promise<List> {
-  const root = await workspace.root();
-  if (!root) throw new Error("No folder is open");
+// The file list: cached per folder. Once it is a minute old, Git's part is listed again in the
+// background (and the vendor directory's when Composer ran).
+async function files(root: string): Promise<List> {
   const list = lists.get(root);
-  if (!list) return window.progress("Listing files", () => loadOnce(root));
-  if (Date.now() - list.at > 60000) loadOnce(root).catch((e) => console.error(String(e)));
+  if (!list || list.excludes !== excludeEre(settings.get("openFileExcludes"))) {
+    return window.progress("Listing the folder's files…", () => loadOnce(root, true));
+  }
+  if (Date.now() - list.at > 60000) loadOnce(root, false).catch((e) => console.error(String(e)));
   return list;
 }
 
-function recent(): string[] {
-  return storage.get<string[]>(RECENT, { folder: true }) || [];
+// The recent files of a folder, kept in memory and stored when they change.
+const recents = new Map<string, string[]>();
+function recent(root: string): string[] {
+  let r = recents.get(root);
+  if (!r) {
+    r = storage.get<string[]>(RECENT, { folder: true }) || [];
+    recents.set(root, r);
+  }
+  return r;
 }
 
-async function relative(path: string) {
-  const root = await workspace.root();
-  return root && path.startsWith(root + "/") ? path.slice(root.length + 1) : null;
+// The languages of the files opened in each folder since the plugin started: a language server
+// runs for a language once a file of it was opened. Exported for plugins built on this one.
+const opened = new Map<string, Set<string>>();
+export function openedLanguages(root: string): Set<string> {
+  let s = opened.get(root);
+  if (!s) opened.set(root, (s = new Set()));
+  return s;
 }
-
-settings.onChange(() => {
-  for (const l of lists.values()) l.paths = exclude(l.all, settings.get("openFileExcludes"));
-});
 
 for (const name of ["editor.open", "editor.focus"] as const) {
   events.on(name, async (e) => {
-    const rel = await relative(e.path);
-    if (rel) storage.set(RECENT, remember(recent(), rel), { folder: true });
+    const root = await workspace.root();
+    if (!root) return;
+    if (e.language && !openedLanguages(root).has(e.language)) {
+      openedLanguages(root).add(e.language);
+      checkPrograms(false, e.language);
+    }
+    if (!e.path || !e.path.startsWith(root + "/")) return;
+    const rel = e.path.slice(root.length + 1), now = recent(root);
+    if (now[0] === rel) return; // a switch back to the file on top: nothing to store
+    const next = remember(now, rel);
+    recents.set(root, next);
+    storage.set(RECENT, next, { folder: true });
   });
 }
 
@@ -68,25 +114,40 @@ for (const name of ["editor.open", "editor.focus"] as const) {
 // may call it from their own commands, or dispose of a command they replace.
 export async function openFile() {
   try {
-    const c = await files();
-    const it = await window.pick(fileItems(c.paths, recent()), { placeholder: "Open a file, vendor included" });
+    const root = await workspace.root();
+    if (!root) throw new Error("No folder is open");
+    const t = timer();
+    const c = await files(root);
+    t.lap("list");
+    const key = recent(root).join("\n");
+    if (!c.items || c.itemsKey !== key) {
+      c.items = fileItems(c.project, c.vendor, recent(root));
+      c.itemsKey = key;
+    }
+    t.lap("items");
+    const picked = pickLarge(window, c.items, { placeholder: "Open a file, vendor included" });
+    t.lap("hand-off");
+    console.log("Open File: " + c.items.length + " files; " + t.text());
+    const it = await picked;
     if (it) await workspace.open(it.label);
   } catch (e) {
-    await window.fail(String(e));
+    await window.fail(String(e instanceof Error ? e.message : e));
   }
 }
 export const openFileCommand = commands.register(PREFIX + ".openFile", openFile);
 
-// Lists the folder's files again, now. Exported like openFile.
+// Lists the folder's files again, now, vendor directory included. Exported like openFile.
 export async function refreshFiles() {
   const root = await workspace.root();
-  if (root) await window.progress("Listing files", () => loadOnce(root));
+  if (!root) return;
+  vendors.delete(root);
+  await window.progress("Listing the folder's files…", () => loadOnce(root, true));
 }
 export const refreshFilesCommand = commands.register(PREFIX + ".refreshFiles", refreshFiles);
 
 // ---- The programs the plugin needs on the folder's machine ----
 
-type Program = { name: string; label: string; setting: string; packages: string[]; what: string };
+type Program = { name: string; label: string; setting: string; packages: string[]; what: string; languages: string[] };
 const programs: Program[] = [];
 
 // Adds programs to look for as a folder opens. Exported for plugins built on this one, which
@@ -94,24 +155,44 @@ const programs: Program[] = [];
 export function requirePrograms(list: Program[]) {
   programs.push(...list);
 }
-requirePrograms([{ name: "intelephense", label: "Intelephense", setting: "path", packages: ["intelephense"], what: "PHP" }]);
+requirePrograms([{ name: "intelephense", label: "Intelephense", setting: "path", packages: ["intelephense"], what: "PHP", languages: ["php"] }]);
 
 // node -e <script> <args> on the folder's machine, with the node the servers' launcher finds.
 function node(root: string, script: string, args: string[], timeout: number) {
   return process.run("sh", ["-c", LAUNCHER, PREFIX, script].concat(args), { cwd: root, timeout });
 }
 
-const ASKED = "missingProgramsAsked";
+const ASKED = "missingProgramsPrompts";
+type Asked = { [key: string]: number };
 let checking = false;
+const looked = new Set<string>(); // folder + language looked at since the plugin started
 
-// Looks for the programs on the folder's machine. When some are missing it says so, once per
-// folder and set of missing programs unless ask is set, and offers to install those npm brings.
-export async function checkPrograms(ask = false) {
+// Looks for the programs on the folder's machine: all of them, or those serving language. When
+// some are missing it says so and offers to install those npm brings. Unasked (ask not set) it
+// looks once per folder while the plugin runs, one check after the other, and a notification
+// that went unanswered comes back the next times the folder opens (shouldAsk).
+let checks: Promise<void> = Promise.resolve();
+export function checkPrograms(ask = false, language = ""): Promise<void> {
+  if (ask) return check(true, "");
+  if (language && !forLanguage(programs, language).length) return Promise.resolve();
+  checks = checks.then(() => check(false, language));
+  return checks;
+}
+
+async function check(ask: boolean, language: string) {
   const root = await workspace.root();
   if (!root || checking) return;
+  if (!ask) {
+    if (looked.has(root + "\n") || looked.has(root + "\n" + language)) return;
+    // Every program in a Composer project; elsewhere only what serves the file just opened.
+    if ((await composerProject(root)) ? language : !language) return;
+    if (checking) return;
+    looked.add(root + "\n" + language);
+  }
   checking = true;
   try {
-    const list = wanted(programs, settings.all());
+    const list = wanted(forLanguage(programs, language), settings.all());
+    if (!list.length) return;
     const r = await node(root, CHECK, [JSON.stringify(list.map((p: { program: string }) => p.program))], 30000);
     if (r.code !== 0) {
       if (ask) await window.fail(r.stderr.trim() || "node was not found");
@@ -120,19 +201,25 @@ export async function checkPrograms(ask = false) {
     const env = JSON.parse(r.stdout);
     const miss = missing(list, env.found);
     const key = missingKey(miss);
+    const before = storage.get<Asked>(ASKED, { folder: true });
     if (!miss.length) {
-      storage.set(ASKED, "", { folder: true });
+      if (before && Object.keys(before).length) storage.set(ASKED, {}, { folder: true });
       if (ask) await window.notify("The language servers are installed.");
       return;
     }
-    if (!ask && storage.get<string>(ASKED, { folder: true }) === key) return;
-    storage.set(ASKED, key, { folder: true });
+    if (!ask && !shouldAsk(before, key)) return;
+    // Kept only once the notification went unanswered, never before it showed.
+    const unanswered = () => { if (!ask) storage.set(ASKED, asked(before, key), { folder: true }); };
     const { message, packages } = report(miss, (await workspace.isRemote()) ? env.host : "");
     if (!packages.length || !env.npm) {
       await window.notify(message + (packages.length ? " Install with: npm install -g " + packages.join(" ") : ""));
+      unanswered();
       return;
     }
-    if (!(await window.notify(message, { action: "Install" }))) return;
+    if (!(await window.notify(message, { action: "Install" }))) {
+      unanswered();
+      return;
+    }
     // npm with node's folder on its PATH: its "#!/usr/bin/env node" line may find none otherwise.
     const run = "const path = require('path'); const env = Object.assign({}, process.env, { PATH: path.dirname(process.execPath) + path.delimiter + (process.env.PATH || '') });"
       + " const r = require('child_process').spawnSync(process.argv[1], process.argv.slice(2), { stdio: 'inherit', env }); process.exit(r.status === null ? 1 : r.status);";
@@ -142,7 +229,7 @@ export async function checkPrograms(ask = false) {
       await window.fail("npm install -g " + packages.join(" ") + " failed: " + npmError(done.stderr, done.stdout));
       return;
     }
-    storage.set(ASKED, "", { folder: true });
+    if (before && Object.keys(before).length) storage.set(ASKED, {}, { folder: true });
     // A plugin cannot restart a language server: the list of Show Language Servers can.
     if (await window.notify("Installed. Restart the language servers, or reopen the folder, to use them.", { action: "Show Language Servers" })) {
       await commands.run("plugins.languageServers").catch(() => {});
@@ -156,7 +243,35 @@ export async function checkPrograms(ask = false) {
 }
 export const installServersCommand = commands.register(PREFIX + ".installServers", () => checkPrograms(true));
 
-// As the plugin starts (after the plugins built on this one added their programs) and as
-// the window's folder changes.
-setTimeout(() => checkPrograms(), 2000);
-events.on("workspace.changed", () => checkPrograms());
+// Whether the folder is a Composer project (it has a composer.json): only there the plugin looks
+// for its programs and lists the files before it is asked to. Exported for plugins built on this one.
+const composer = new Map<string, Promise<boolean>>();
+export function composerProject(root: string): Promise<boolean> {
+  let c = composer.get(root);
+  if (!c) {
+    c = workspace.stat(root + "/composer.json").then((s) => !!s, () => false);
+    composer.set(root, c);
+  }
+  return c;
+}
+
+// As the plugin starts (after the plugins built on this one added their programs) and as the
+// window's folder changes. In a Composer project: looks for the programs, and a little later
+// lists the files, so that the first Open File has them.
+async function folderOpened() {
+  const root = await workspace.root();
+  if (!root) return;
+  try {
+    for (const d of await workspace.documents()) if (d.language) openedLanguages(root).add(d.language);
+  } catch (e) { /* none open */ }
+  if (!(await composerProject(root))) {
+    for (const l of [...openedLanguages(root)]) await checkPrograms(false, l);
+    return;
+  }
+  checkPrograms();
+  setTimeout(async () => {
+    if ((await workspace.root()) === root && !lists.has(root)) loadOnce(root, true).catch((e) => console.error(String(e)));
+  }, 3000);
+}
+setTimeout(folderOpened, 2000);
+events.on("workspace.changed", folderOpened);
