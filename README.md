@@ -1,274 +1,770 @@
 # tabhan-oro
 
-A [Mayoi](https://github.com/sorrycc/Mayoi) plugin for OroCommerce / OroPlatform projects. It brings PHP language
-support through the [Intelephense](https://intelephense.com) language server (free tier), navigation between Symfony
-service configuration (YAML, XML and PHP) and PHP classes, and Oro-specific navigation.
+A [Mayoi](https://github.com/sorrycc/Mayoi) plugin for OroCommerce / OroPlatform projects. Click a name in an Oro
+config file, a Twig template or a PHP string, and the editor takes you to what it names: the datagrid, the
+operation, the ACL resource, the workflow step, the layout block, the system configuration field, the PHP class.
+It also brings PHP language support through [Intelephense](https://intelephense.com) (free tier) and navigation for
+Symfony services, routes and Twig. Everything is read from the files: `bin/console` is never run, so it works
+without a database or a warm cache, in local folders and in SSH folders.
 
-It includes everything of [tabhan-symfony](https://github.com/tabhan/mayoi-symfony), from which it is forked, and so
-of [tabhan-php](https://github.com/tabhan/mayoi-php): install **this plugin alone, not together with tabhan-symfony
-or tabhan-php**. Mayoi runs one language server per language, and each of these plugins brings one for PHP.
+It includes everything of [tabhan-symfony](https://github.com/tabhan/mayoi-symfony) and of
+[tabhan-php](https://github.com/tabhan/mayoi-php). Install **this plugin alone, not together with tabhan-symfony or
+tabhan-php**: Mayoi runs one language server per language, and each of the three brings one for PHP.
 
-## Features
+**Contents:** [Install](#install) · [Shortcuts](#shortcuts) · [What you can click](#what-you-can-click) ·
+[PHP](#php) · [Symfony](#symfony) · [OroCommerce](#orocommerce) · [Open files in vendor](#open-files-in-vendor) ·
+[Limitations](#limitations) · [Settings](#settings) · [How indexing works](#how-indexing-works) ·
+[Development](#development)
 
-### PHP (Intelephense)
+## Install
 
-Go to Definition (F12 or Ctrl/⌘-click on a class name, `use` statement, type, method or PHPDoc type), hover,
-references, diagnostics, document and workspace symbols, formatting and signature help. It works in local folders
-and in SSH folders.
+### Prerequisites
+
+- Mayoi 0.23.0 or later. The PHP file icon needs a Mayoi release after 0.23.6; older versions ignore it.
+- Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias),
+  volta, fnm and asdf installs.
+- Intelephense: `npm install -g intelephense`
+
+Install Node.js and Intelephense on **every machine that holds the project files**: your own machine for local
+folders, and each SSH host you open folders on. The servers run where the files are. If Intelephense is missing,
+Mayoi shows `npm install -g intelephense` when you open a PHP file. The YAML, XML and Twig features need only
+Node.js.
+
+### Install the plugin
+
+If tabhan-symfony or tabhan-php is installed, remove it first:
+
+```sh
+mayoi plugin remove tabhan-symfony
+mayoi plugin remove tabhan-php
+```
+
+Then:
+
+```sh
+mayoi plugin install tabhan/mayoi-oro
+```
+
+`mayoi plugin update tabhan-oro` then brings the latest release: the `main` branch only ever holds released
+versions. Other choices:
+
+- `mayoi plugin install tabhan/mayoi-oro@v0.1.0` stays on that release; `update` does not move it.
+- `mayoi plugin install tabhan/mayoi-oro@develop` follows the development branch, which may be unstable.
+
+## Shortcuts
+
+| Action | Mac | Windows / Linux |
+| --- | --- | --- |
+| **Go to Definition** | ⌘-click the name, or F12 | Ctrl-click the name, or F12 |
+| **Hover** | Rest the pointer on the name, or ⌘K ⌘I | Rest the pointer on the name, or Ctrl+K Ctrl+I |
+| **Find References** | ⇧F12 | Shift+F12 |
+| **Go Back** / **Go Forward** | ⌃- / ⌃⇧- | Alt+Left / Alt+Right |
+| **Go to Oro Definition** | ⌥⌘O | Ctrl+Alt+O |
+| **Go to Route** | ⌥⌘R | Ctrl+Alt+R |
+| **Open File (incl. vendor)** | ⌥⌘P | Ctrl+Alt+P |
+| **Toggle Twig Comment** | ⌥⌘/ | Ctrl+Alt+/ |
+| **Refresh File List (incl. vendor)** | No shortcut: command palette | No shortcut: command palette |
+| Command palette | ⇧⌘P | Ctrl+Shift+P |
+
+Go to Definition, Show Hover, Find References, Go Back and Go Forward are Mayoi's own commands, also in the **Go**
+menu. The other five are this plugin's commands; each is in the command palette under the name shown.
+
+Two rules hold everywhere below:
+
+1. **On a use, Go to Definition opens the definition.** When there are several (a grid overridden in three
+   bundles), Mayoi shows a list: ↑ ↓ choose, Return opens, Esc stays.
+2. **On the definition itself, Go to Definition lists the uses.** Click the key that defines a datagrid, an
+   operation, an ACL resource, a workflow step, a layout block or a config field, and you get every place that
+   uses it. Find References gives the same list from anywhere.
+
+Hover shows the same facts without leaving the file.
+
+## What you can click
+
+The examples in this guide are real files of OroCommerce 7.0, so you can open them in your own project with
+**Open File (incl. vendor)**. Paths starting with `ShoppingListBundle/`, `CheckoutBundle/` or `OrderBundle/` are
+under `vendor/oro/commerce/src/Oro/Bundle/`; paths starting with `platform/` are under
+`vendor/oro/platform/src/Oro/Bundle/`. In the snippets, `# ← ` marks the name to click and says where it goes;
+lines not needed for the example are left out.
+
+| In this file | Click | Goes to | Section |
+| --- | --- | --- | --- |
+| Service config (YAML, XML, PHP) | Class, `@service`, `%parameter%`, method, imported file | Class, service definition, parameter, method, file | [Services](#services) |
+| Routing files, PHP, Twig | Route name, `controller` | The route's attribute or routing key; the controller method | [Routes](#routes), [Oro routing](#routing-oro_auto) |
+| Any file | A name ending in `.twig` | The template | [Twig](#twig) |
+| Twig templates | Function, filter, test | The PHP method behind it | [Twig](#twig) |
+| `datagrids.yml` | `extends`, entity classes, `type` names | The grid, the class, the PHP class of the type | [Datagrids](#datagrids), [types](#datagrid-type-names) |
+| `actions.yml` | `extends`, `action_group`, `datagrids`, `routes`, `acl_resource` | Operation, action group, grid, route, ACL | [Operations](#operations-and-action-groups) |
+| `actions.yml`, workflows, `processes.yml` | `'@call_service_method'`, `'@equal'` and other `@` keys | The PHP class of the action or condition | [Actions and conditions](#action-and-condition-keys) |
+| `acls.yml`, PHP attributes, `is_granted()` | ACL id, `category`, `bindings` | The ACL resource, the category, the class and method | [ACL resources](#acl-resources) |
+| Workflow files | Steps, transitions, definitions, attributes, imports | The part of the same workflow, in any of its files | [Workflows](#workflows) |
+| `navigation.yml`, `oro_menu_render()` | Menu, item, `route`, `acl_resource_id` | Tree roots, item definitions, route, ACL | [Menus](#menus-navigationyml) |
+| `api.yml`, `api_frontend.yml` | Entity, field, `property_path`, `target_class` | Class, property, other configs of the entity | [API](docs/api.md) |
+| Layout updates, `theme.yml`, block themes | Import, block id, `blockType`, theme, `{% block _x_widget %}` | Import folder, where the block is added, block type class, `theme.yml` | [Layouts](docs/layouts.md) |
+| `jsmodules.yml`, `assets.yml`, Twig | JS module name, `bundles/...` path | The JS, SCSS or image file | [JS modules](docs/layouts.md#js-modules-and-assets) |
+| `system_configuration.yml`, `oro_config_value()`, `->get()` | Field, group | The field, the group, its uses | [System configuration](#system-configuration) |
+| `features.yml`, `feature_enabled()` | Feature, toggle, and each listed item | The feature, the field, the route, grid, operation, workflow | [Features](#features) |
+| `placeholders.yml`, `{% placeholder %}` | Placeholder, item, `applicable` | Placeholder, item, service and method | [Placeholders](#placeholders) |
+| `search.yml`, `processes.yml`, `dashboards.yml`, ... | Classes, routes, templates, names | What they name | [Other config files](#other-config-files) |
+| Anywhere | **Go to Oro Definition** | A picker over grids, operations, ACLs, workflows, menus | [Picker](#go-to-oro-definition) |
+
+## PHP
+
+Intelephense answers in PHP files: Go to Definition on a class name, `use` statement, type, method or PHPDoc type;
+hover; Find References; diagnostics; document and workspace symbols; formatting; signature help.
+
+The plugin adds its own lookups on top, in two places only: the **name of a class or method declaration**, and
+**string literals** (`'shopping-list-grid'`, `'oro_shopping_list_view'`). Everything else goes to Intelephense
+unchanged.
 
 Completion is not supported: in Mayoi 0.23.x, **Complete Word** does not show Intelephense's completions in this
-setup, and Mayoi drops the `use` statements completions carry. It may start working with a later Mayoi.
+setup, and Mayoi drops the `use` statements completions carry.
 
-### Symfony services
+The free tier of Intelephense covers all of the above. Rename, Go to Implementation, Go to Type Definition and
+code actions need an Intelephense licence: set `licenceKey` and Mayoi offers them.
 
-In service config files (`.yaml`/`.yml`, `.xml` and PHP `ContainerConfigurator` files), **Go to Definition**
-(F12 or Ctrl/⌘-click) works on:
+## Symfony
 
-| Under the cursor | Goes to |
+### Services
+
+Works in service config files: `.yaml` / `.yml`, `.xml` and PHP `ContainerConfigurator` files.
+
+```yaml
+# ShoppingListBundle/Resources/config/services.yml
+services:
+    oro_shopping_list.manager.shopping_list:           # ← the class of this service (ShoppingListManager)
+        class: 'Oro\Bundle\ShoppingListBundle\Manager\ShoppingListManager'   # ← the PHP class
+        arguments:
+            - "@oro_security.token_accessor"           # ← where that service is defined (SecurityBundle services.yml)
+```
+
+| Click | Goes to |
 | --- | --- |
 | A class name (`class: App\Foo`, a class-named service id, `class="..."`, `Foo::class`) | The PHP class |
-| A service reference (`'@app.mailer'`, `!service`, `alias`, `parent`, `decorates`, `<argument type="service" id>`, `service('...')`) | Where that service is defined, in any of the three formats; several definitions (overrides) are listed |
+| A service reference (`'@app.mailer'`, `!service`, `alias`, `parent`, `decorates`, `<argument type="service" id>`, `service('...')`) | Where that service is defined, in any of the three formats; overrides are all listed |
 | A service id being defined (`app.mailer:`, `<service id="app.mailer">`) | The class of that service, following aliases and parents |
 | `%parameter%`, `param('...')` | Where the parameter is defined |
 | A method in `calls`, `factory` or `<call method>` | The method in the service's class or its parents |
 | `imports` / `resource` file paths, including `@SomeBundle/...` | The file |
 
-**Hover** shows a service's class and where it is defined; **Find References** on a service or parameter lists where
-it is defined and every config file that uses it.
+- **Hover** on a service shows its class and where it is defined.
+- **Find References** on a service or parameter lists its definition and every config file that uses it.
 
-In PHP files:
+From PHP back to the config:
 
-- **Go to Definition** on the name of a class declaration (`class Mailer`) lists the config entries of that class:
-  services with that class, class-named aliases, and the `resource:` (prototype) entry that registers it
-  automatically. Hover on that name adds the list to Intelephense's hover, and Find References adds them to
-  Intelephense's references.
-- **Go to Definition** on a string that is a known service id or parameter name (`$container->get('app.mailer')`,
-  `getParameter('app.locale')`, `service('app.mailer')` in PHP config) opens its definition. Everything else goes to
-  Intelephense as before.
+```php
+// ShoppingListBundle/Manager/ShoppingListManager.php
+class ShoppingListManager      // click "ShoppingListManager": lists the services.yml entries of this class
+```
 
-### Symfony routes
+- On a class declaration name, Go to Definition lists the config entries of the class: services with that class,
+  class-named aliases, and the `resource:` (prototype) entry that registers it. Hover and Find References add the
+  same list to Intelephense's answers.
+- On a string that is a known service id or parameter (`$container->get('app.mailer')`,
+  `getParameter('app.locale')`), Go to Definition opens its definition.
+
+### Routes
 
 Routes are found the way Symfony loads them: from the root routing files (`config/routes.yaml`, `config/routes/**`,
 `config/routing*.yml`, `app/config/routing*.yml`) down their `resource` imports, in YAML, XML and PHP
-(`RoutingConfigurator`), and from `#[Route]` attributes and `@Route` annotations in the controller folders and files
-those imports load. The `prefix` and `name_prefix` of every import on the way, and the class's own path and name
-prefix, are applied. A route without a name gets Symfony's default name. A routing file that nothing imports is not
-read.
+(`RoutingConfigurator`), and from `#[Route]` attributes and `@Route` annotations in the controllers those imports
+load. Every `prefix` and `name_prefix` on the way is applied. A routing file that nothing imports is not read.
 
-- **Go to Definition** on a route name opens where the route is defined (the attribute, or the key in a routing
-  file). In PHP this works for `generateUrl('...')`, `redirectToRoute('...')`, `->generate('...')`, `path()`,
-  `url()` and any string that is a known route name; in YAML and XML values too.
-- In a routing file, Go to Definition on a route's name opens its controller method; on `controller` /
-  `_controller` it opens the method.
-- On a controller method's name in PHP, Go to Definition lists the routing-file routes that point to it, and hover
-  lists all its routes (name, methods, full path).
-- Hover on a route name shows its methods, full path, controller and where it is defined.
-- **Go to Route** (⌘⌥R, Ctrl+Alt+R) searches every route by name or path and opens its definition. It reads the
-  list the language servers write to `routes.json` in the storage folder, so open a PHP, YAML or XML file of the
-  project first.
+```yaml
+# ShoppingListBundle/Resources/config/oro/navigation.yml
+            shopping_list:
+                route: 'oro_shopping_list_index'       # ← #[Route] of ShoppingListController::indexAction
+```
 
-Oro's `oro_auto` and `oro_expose` imports (in `config/routing.yml`) load every bundle's
-`Resources/config/oro/routing.yml`, as Oro's `OroAutoLoader` does, so the routes of Oro and project bundles are
-known.
+```twig
+{# ShoppingListBundle/Resources/views/ShoppingList/view.html.twig #}
+'indexPath': path('oro_shopping_list_index'),
+```
 
-Routes added by other loaders that run code (custom loader types, routes built in PHP, bundles that load their own
-routing files) are not known. Twig's `path()` is
-not covered yet.
+Click **`oro_shopping_list_index`** in either: both open `ShoppingListController.php` at the `#[Route]` attribute.
+
+- A route name is followed in PHP (`generateUrl('...')`, `redirectToRoute('...')`, `->generate('...')` and any
+  string that is a known route name), in Twig (`path('...')`, `url('...')`) and in YAML and XML values.
+- In a routing file, a route's name key opens its controller method; `controller` / `_controller` opens the method;
+  `resource:` opens the file.
+- On a controller method's name in PHP, hover lists its routes (name, methods, full path) and Go to Definition
+  lists the routing-file routes that point to it.
+- **Hover** on a route name shows its methods, full path, controller and where it is defined. For example
+  `oro_shopping_list_view` shows `/shoppinglist/view/{id}` and `ShoppingListController::viewAction`.
+- **Find References** on a route name lists its definition and the templates that link to it.
+- **Go to Route** (⌥⌘R on Mac, Ctrl+Alt+R on Windows/Linux) searches every route by name or path and opens its
+  definition. It reads the list the language servers write to `routes.json` in the storage folder, so open a PHP,
+  YAML or XML file of the project first.
+
+### Twig
+
+Mayoi highlights `.twig` files already. The plugin adds a language server for them.
+
+```twig
+{# ShoppingListBundle/Resources/views/ShoppingList/index.html.twig #}
+{% extends '@OroUI/actions/index.html.twig' %}
+```
+
+Click **`@OroUI/actions/index.html.twig`**: opens `platform/UIBundle/Resources/views/actions/index.html.twig`.
+
+```twig
+{# platform/UIBundle/Resources/views/Default/index.html.twig #}
+{% if oro_config_value('oro_ui.navbar_position') != 'top' %}
+```
+
+Click **`oro_config_value`**: opens `ConfigExtension::getConfigValue()` in
+`platform/ConfigBundle/Twig/ConfigExtension.php`. (Click the string instead to open the
+[system configuration field](#system-configuration).)
+
+- **Template names** (any string ending in `.twig`, in templates, PHP, YAML and XML): `@Acme/...` looks in
+  `templates/bundles/AcmeBundle/` (an override, listed first, as Twig uses it) and in the bundle's
+  `Resources/views/` or `templates/`; `@!Acme/...` skips overrides; `AcmeBundle:Dir:file.html.twig` and the `paths`
+  of the Twig config are understood; other names are under `templates/`.
+- **Functions, filters and tests** (`foo()`, `|bar`, `is baz`) open the PHP method that implements them, found in
+  the Twig extensions (`new TwigFunction|TwigFilter|TwigTest(...)` and `#[AsTwigFunction]`-style attributes) of the
+  folders named like `Twig` in `src/` and the vendor directory.
+- **Find References** on a template name lists the templates and the `src/` PHP files that use it.
+- **Hover** shows the files a template name loads, and the method behind a function, filter or test.
+- **Toggle Twig Comment** (⌥⌘/ on Mac, Ctrl+Alt+/ on Windows/Linux) wraps the selected lines in `{# #}`, or
+  unwraps them. Mayoi's own Toggle Line Comment has no Twig comment.
+
+## OroCommerce
+
+### Routing (`oro_auto`)
+
+```yaml
+# config/routing.yml
+oro_auto_routing:
+    resource: .
+    type:     oro_auto
+
+oro_expose:
+    resource: .
+    type:     oro_expose
+```
+
+These two imports make Oro load `Resources/config/oro/routing.yml` from every bundle. The plugin does the same, so
+the routes of all Oro bundles and of your own bundles are known to everything in [Routes](#routes): click a route
+name anywhere, or use **Go to Route**. There is nothing to click on the import itself.
 
 ### Datagrids
 
 Grids are read from every bundle's `Resources/config/oro/datagrids.yml` and from
 `Resources/views/layouts/<theme>/config/datagrids.yml`. A grid defined in several files lists all of them.
 
-- Go to Definition on `extends: other-grid` opens the other grid's definitions. Class names under
-  `extended_entity_name`, `entity`, `from` (`table`) and `join` open the PHP class.
-- Go to Definition on a grid name in Twig or PHP strings, or in YAML values (a layout's `grid_name`, `extends`)
-  opens its definitions. A value that is a service, parameter or route keeps meaning that.
-- Hover on a grid name shows the definition files and the `extends` chain.
-- Go to Definition or Find References on a grid's name key under `datagrids:` (or on any use) lists the places that
-  use it: `extends` values, layout YAML under `Resources/views/layouts`, Twig templates (bundle views) and PHP in
-  `src/`. PHP in vendor bundles is not scanned.
+```yaml
+# ShoppingListBundle/Resources/config/oro/datagrids.yml
+datagrids:
+    base-shopping-list-grid:                 # ← lists the uses: the three grids that extend it
+        acl_resource: oro_shopping_list_view # ← the ACL resource (#[Acl] in ShoppingListController.php)
+        extended_entity_name: 'Oro\Bundle\ShoppingListBundle\Entity\ShoppingList'   # ← the PHP class
+        source:
+            type:         orm                # ← OrmDatasource.php (see "Datagrid type names")
+            query:
+                from:
+                    - { table: 'Oro\Bundle\ShoppingListBundle\Entity\ShoppingList', alias: shopping_list }   # ← the class
+    shopping-list-grid:
+        extends: base-shopping-list-grid     # ← the grid above (line 2)
+```
+
+Uses of a grid name outside `datagrids.yml`:
+
+```twig
+{# ShoppingListBundle/Resources/views/ShoppingList/index.html.twig #}
+{% set gridName = 'shopping-list-grid' %}
+```
+
+```yaml
+# ShoppingListBundle/Resources/views/layouts/default/oro_shopping_list_frontend_view/layout.yml
+        - '@setOption':
+            id: datagrid
+            optionName: grid_name
+            optionValue: frontend-customer-user-shopping-list-grid   # ← the grid in layouts/default/config/datagrids.yml
+```
+
+- Class names under `extended_entity_name`, `entity`, `from` (`table`) and `join` open the PHP class.
+- A grid name is followed in Twig and PHP strings and in YAML values. A value that is a service, parameter or route
+  keeps meaning that.
+- **Hover** shows the definition files and the `extends` chain.
+- **Uses** of a grid (rule 2): `extends` values, layout YAML under `Resources/views/layouts`, Twig templates of
+  bundles, and PHP in `src/`.
 
 ### Operations and action groups
 
-Operations and action groups are read from every bundle's `Resources/config/oro/actions.yml` (`operations:` and
-`action_groups:`). A name defined in several files lists all of them.
+Read from every bundle's `Resources/config/oro/actions.yml` (`operations:` and `action_groups:`), and the files it
+imports. A name defined in several files lists all of them.
 
-- In `actions.yml`, Go to Definition on `extends` and `substitute_operation` opens the operation's definitions; on
-  `action_group:` values and `action_groups:` lists, the action group's definitions; on items of `datagrids:` and
-  `exclude_datagrids:`, the grids; on `routes:` and `exclude_routes:`, the routes. `replace:` lists option names,
-  so it is not followed.
-- Go to Definition on a quoted operation or action group name in Twig or PHP opens its definitions. Names written
-  in capitals only (`DELETE`, `UPDATE`, `CLONE`) are not followed there; a service, parameter, route or grid of
-  the same name wins.
-- Hover shows the definition files and, for operations, the `extends` chain.
-- Go to Definition or Find References on a name key under `operations:` or `action_groups:` lists the uses:
-  `extends`, `substitute_operation`, `action_group` values and Twig and PHP strings (the same scan as grids).
-  A name that is both an operation and an action group opens the operation in Twig and PHP.
+```yaml
+# ShoppingListBundle/Resources/config/oro/actions.yml
+operations:
+    oro_shoppinglist_createorder:
+        routes:
+            - oro_shopping_list_view              # ← the route
+        acl_resource: oro_order_create            # ← the ACL resource (#[Acl] in OrderController.php)
+
+    oro_shoppinglist_frontend_addlineitem:
+        extends: oro_shoppinglist_lineitem_base   # ← the operation below
+        datagrids:
+            - frontend-product-search-grid        # ← the grid (every bundle that defines it)
+        actions:
+            - '@run_action_group':                # ← RunActionGroup.php (see "Action and condition keys")
+                action_group: oro_shoppinglist_frontend_addlineitem   # ← the action group, under action_groups:
+
+    oro_shoppinglist_lineitem_base:               # ← lists the uses: the three operations that extend it
+        label: ' '
+```
+
+- In `actions.yml`: `extends` and `substitute_operation` go to the operation; `action_group:` values and
+  `action_groups:` lists to the action group; items of `datagrids:` and `exclude_datagrids:` to the grid; items of
+  `routes:` and `exclude_routes:` to the route.
+- A quoted operation or action group name in Twig or PHP opens its definitions. Names written in capitals only
+  (`DELETE`, `UPDATE`, `CLONE`) are not followed there; inside `actions.yml`, `extends: DELETE` lists every
+  bundle's `DELETE`.
+- **Hover** shows the definition files and, for operations, the `extends` chain.
+- **Uses** (rule 2): `extends`, `substitute_operation`, `action_group` values, and Twig and PHP strings.
 
 ### ACL resources
 
-ACL ids are read from every bundle's `Resources/config/oro/acls.yml` (the keys under `acls:`) and from `#[Acl(id: ...)]`
-attributes (also the legacy `@Acl(id="...")` annotation) in the PHP files of every bundle's `Controller/` folder,
-including REST controllers no routing import reaches. An id defined in several places lists all of them.
+ACL ids are read from every bundle's `Resources/config/oro/acls.yml` and from `#[Acl(id: ...)]` attributes (also
+the legacy `@Acl(id="...")` annotation) in the PHP files of every bundle's `Controller/` folder.
 
-- Go to Definition opens the definitions from `acl_resource`, `acl_resource_id` and `acl` values (a name, or a list
-  such as `acl: [a, b]` or `acl_resource: [a]`), from `is_granted('id')` in Twig, layout YAML and expressions, and
-  from `isGranted('id')`, `#[AclAncestor('id')]` and `#[IsGranted('id')]` in PHP.
-- Only those calls and keys count; a plain string that looks like an ACL id is never an ACL. Arrays that start with
-  a permission (`acl_resource: [EDIT, $.data]`, `[CREATE, 'entity:Class']`) and all-caps values (`VIEW`, `ALLOWED`)
-  name no ACL. An id that is also a service, parameter, route, datagrid or operation keeps that meaning in Twig and
-  PHP strings.
-- Hover shows each definition's place and, where written, its type, permission and class.
-- Go to Definition or Find References on an id's key in `acls.yml`, or on the id string of `#[Acl]`, lists the uses
-  (YAML keys, Twig, PHP, controller attributes), found by the same lazy scan as grids and operations.
-- In `acls.yml`, `bindings` items (`{ class: X, method: y }` or a block item) open the class and the method.
+```yaml
+# ShoppingListBundle/Resources/config/oro/acls.yml
+acls:
+    oro_shopping_list_frontend_view:              # ← lists the uses: navigation, api, datagrids, controllers
+        type: entity
+        class: Oro\Bundle\ShoppingListBundle\Entity\ShoppingList   # ← the PHP class
+        permission: VIEW
+        category: "shopping"                      # ← the category in acl_categories.yml
+```
+
+```php
+// ShoppingListBundle/Controller/ShoppingListController.php
+#[Acl(id: 'oro_shopping_list_view', type: 'entity', class: ShoppingList::class, permission: 'VIEW')]
+public function viewAction(ShoppingList $shoppingList)
+// ...
+#[AclAncestor('oro_shopping_list_view')]
+public function infoAction(ShoppingList $shoppingList)
+```
+
+Click **`oro_shopping_list_view`** in `#[AclAncestor]`: opens the `#[Acl]` line. Click it in `#[Acl]`: lists the
+uses (the datagrids that set `acl_resource`, the `#[AclAncestor]` attributes).
+
+```twig
+{# ShoppingListBundle/Resources/views/ShoppingList/Frontend/buttons.html.twig #}
+... feature_enabled('shopping_list_create') and is_granted('oro_shopping_list_frontend_create')
+```
+
+Click **`oro_shopping_list_frontend_create`**: opens its `#[Acl]` in `Controller/Frontend/ShoppingListController.php`.
+
+- An id is followed from `acl_resource`, `acl_resource_id` and `acl` values (a name, or a list such as
+  `acl: [a, b]`), from `is_granted('id')` in Twig, layout YAML and expressions, and from `isGranted('id')`,
+  `#[AclAncestor('id')]` and `#[IsGranted('id')]` in PHP.
+- Only those keys and calls count: a plain string that looks like an ACL id is never an ACL. Arrays that start
+  with a permission (`acl_resource: [CREATE, entity:Oro\...\LineItem]`) and all-caps values (`VIEW`) name no ACL.
+- In `acls.yml`, `bindings` items (`{ class: X, method: y }`) open the class and the method.
+- **Hover** shows each definition's place and, where written, its type, permission and class.
 
 ### Workflows
 
-Workflows are read from every bundle's `Resources/config/oro/workflows.yml` and the files it imports
-(`workflows/<name>.yml`, `workflows/<name>/steps.yml`, ...). A workflow is often split over several files; every part
-(a key under `workflows:`) is a definition of the workflow.
+Workflows are read from every bundle's `Resources/config/oro/workflows.yml` and the files it imports. A workflow is
+often split over several files; every part is a definition of the workflow, and names inside it are followed
+across all its files.
 
-- Inside a workflow, names are local to that workflow and are followed across all its files: `step_to` and
-  `start_step` go to the step, `allowed_transitions` items go to the transition, `transition_definition` goes to the
-  transition definition, `entity_attribute` goes to the attribute. Keys under `conditional_steps_to` go to steps.
-  Another workflow that has a step of the same name is never mixed up with it.
-- Imports follow Oro's semantics: `{ resource: f }` merges the file, `{ workflow: X, as: Y, replace: [...] }` and
-  `{ resource: f, workflow: X, as: Y, replace: [...] }` merge the parts of X into Y. So a name used in Y also finds
-  the steps and transitions of X (except the `section.name` paths in `replace`). A part of X itself still sees X only.
-- `workflow: X` and `as: Y` in an import go to the workflow; `resource:` opens the file (also `@Bundle:path`).
-- `init_routes` items go to routes and `init_datagrids` items to datagrids; `entity`, `init_entities`, `class` and
-  `form_type` values go to classes, `transition_service` to services and `acl_resource` to ACL resources.
-- A quoted string in Twig or PHP that equals a workflow name goes to the workflow, but only where no service, route,
-  parameter, datagrid, operation or ACL claims it.
-- Hover shows a workflow's definition files, or a step, transition, transition definition or attribute with its
-  workflow and place.
-- Go to Definition or Find References on a workflow key lists the parts, the imports that name it and the strings in
-  Twig and PHP (same lazy scan as grids and operations); on a step, transition, definition or attribute key it lists
-  its uses within the workflow.
-- Not followed: `$.data` and `$attribute` paths, `@action` and `@condition` keys, `workflows.php`, translations,
-  `form_options.attribute_fields`.
-
-### Menus (navigation.yml)
-
-Menus are read from every bundle's `Resources/config/oro/navigation.yml` (`navigation.menu_config.items` and `tree`,
-`titles`). An item is often defined in one bundle and placed in the tree of another; all files count.
-
-- In `tree`, an item key at any depth goes to its definitions under `items` in all files (nothing when the item is
-  not defined). A menu name directly under `tree` goes to every tree root of that name.
-- In `items`, Go to Definition on an item key lists its places: the tree placements and the definitions.
-- `route:` values and the keys of `titles` go to the route.
-- `extras.routes` entries: a full route name goes to the route. A pattern (`oro_user_role_*`, or a regex such as
-  `/^oro_user_\w+$/`) goes nowhere, but hover shows how many route names it matches and the first ten. Matching is
-  Oro's (`RoutePatternVoter`): `*` stands for `\w+` and the pattern is anchored; a regex starts with `/` and ends
-  with the only closing `/`.
-- `acl_resource_id` goes to the ACL, `template:` values to the template, as before.
-- In Twig, the menu name in `oro_menu_render('name')` and `oro_menu_get('name')` (also the first item of an array
-  argument) goes to the tree roots of that name; inside these functions it is always a menu, whatever else is
-  called the same. Elsewhere, menu and item names count only inside navigation.yml.
-- Hover shows an item's definitions with route and label key and the menus it is placed in, or a menu's tree roots.
-- Find References on a menu name lists the tree roots and the Twig render calls; on an item key, its placements and
-  definitions.
-- Not covered: PHP menu builders and providers, `uri`, `scope_type`, labels (translations), completion.
-
-### Twig
-
-Mayoi highlights `.twig` files already. The plugin adds a language server for them, and Twig lookups in the other
-files:
-
-- **Go to Definition** on a template name (any string ending in `.twig`, in templates, PHP, YAML and XML) opens the
-  template. `@Acme/...` looks in `templates/bundles/AcmeBundle/` (an override, listed first, as Twig uses it) and
-  in the bundle's `Resources/views/` or `templates/`; `@!Acme/...` skips overrides; `AcmeBundle:Dir:file.html.twig`
-  and the `paths` of the Twig config are understood; other names are under `templates/`.
-- In templates, Go to Definition on a function (`foo()`), filter (`|bar`) or test (`is baz`) opens the PHP method
-  that implements it, found in the Twig extensions (`new TwigFunction|TwigFilter|TwigTest(...)` and
-  `#[AsTwigFunction]`-style attributes) of the folders named like `Twig` in `src/` and the vendor directory. On
-  `path('...')` / `url('...')` it opens the route.
-- **Find References** on a template name lists the templates and the `src/` PHP files that use that template; on a
-  route name in `path()` / `url()`, the templates that link to it.
-- Hover shows the files a template name loads, and the method behind a function, filter or test.
-- **Toggle Twig Comment** (⌘⌥/, Ctrl+Alt+/) wraps the selected lines in `{# #}`, or unwraps them. Mayoi's own Toggle
-  Line Comment (⌘/) has no Twig comment.
-
-Not covered yet: blocks and macros, variables, and functions defined by Twig itself in its parser (`block`, `parent`).
-
-#### How services are found
-
-Everything is read statically from the files; `bin/console` is never run, so it works without a working PHP
-environment, database or cache, and on SSH hosts.
-
-- Classes are found through Composer's generated `vendor/composer/autoload_psr4.php` and `autoload_classmap.php`
-  (and the project's `composer.json` `autoload`).
-- Bundles are the `*Bundle.php` files under `src/` and the vendor directory, and those in `config/bundles.php`.
-- Config files are those under each bundle's `Resources/config/` and `config/` folders and the project's `config/`
-  (and `app/config/`). Controllers are the PHP files in the folders and files that routing imports load.
-
-The index is built when a server starts (about a second for a large project with 300 bundles and 3,500 config
-files) and follows changes: open documents as you type, other files when they change on disk.
-
-Limitations of a static index:
-
-- Services that bundles create in PHP code (extensions and compiler passes), such as `doctrine.orm.entity_manager`
-  or cache pools, are not known. Neither are services from attributes (`#[AsAlias]`, `#[Autoconfigure]`) or
-  `_instanceof`.
-- `when@env` blocks and every `config_*.yml` are all indexed: a service defined for several environments lists
-  every definition.
-- PHP files only get Symfony lookups on a class declaration name and in string literals; elsewhere Intelephense
-  answers alone. There is no inline "defined in" marker above classes.
-
-The yaml and xml language servers of this plugin take every YAML and XML file of the folder. Another plugin that
-brings a YAML or XML language server cannot run alongside them.
-
-## Prerequisites
-
-Mayoi 0.23.0 or later. The PHP file icon needs a Mayoi release after 0.23.6; older versions ignore it.
-
-Install these on **every machine where you open Symfony folders**: your own machine, and each SSH host you open
-folders on. The servers run where the files are.
-
-- Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
-- Intelephense: `npm install -g intelephense`
-
-If Intelephense is missing, Mayoi shows `npm install -g intelephense` when you open a PHP file. The YAML and XML
-features need only Node.js.
-
-## Install
-
-If tabhan-symfony or tabhan-php is installed, remove it first (`mayoi plugin remove tabhan-symfony`,
-`mayoi plugin remove tabhan-php`), then:
-
-```sh
-mayoi plugin install tabhan/mayoi-oro
+```yaml
+# CheckoutBundle/Resources/config/oro/workflows/b2b_flow_checkout/steps.yml
+workflows:
+    b2b_flow_checkout:                           # ← lists the parts of the workflow and the imports that name it
+        steps:
+            enter_credentials_step:              # ← lists the uses: step_to and conditional_steps_to in transitions.yml
+                allowed_transitions:
+                    - back_to_enter_credentials  # ← the transition, in transitions.yml
 ```
 
-Installed this way, `mayoi plugin update tabhan-oro` brings the latest release: the `main` branch only ever holds
-released versions. Other choices:
+```yaml
+# CheckoutBundle/Resources/config/oro/workflows/b2b_flow_checkout/transitions.yml
+imports:
+    - { resource: '../includes/base_transitions.yml' }   # ← the file
+workflows:
+    b2b_flow_checkout:
+        transitions:
+            __start__:
+                step_to: enter_billing_address   # ← the step, in steps.yml
+                conditional_steps_to:
+                    enter_credentials_step:      # ← the step, in steps.yml
+                        conditions:
+                            '@or':               # ← Orx.php (see "Action and condition keys")
+```
 
-- `mayoi plugin install tabhan/mayoi-oro@v0.1.0` stays on that release; `update` does not move it.
-- `mayoi plugin install tabhan/mayoi-oro@develop` follows the development branch, which may be unstable.
+```yaml
+# CheckoutBundle/Resources/config/oro/workflows/includes/base_transitions.yml
+                transition_service: 'oro_checkout.workflow.base_transition.start'   # ← the service definition
+                init_routes:
+                    - oro_shopping_list_frontend_view                              # ← the route
+```
+
+- Local names: `step_to`, `start_step` and the keys under `conditional_steps_to` go to the step;
+  `allowed_transitions` items to the transition; `transition_definition` to the transition definition;
+  `entity_attribute` to the attribute, when the workflow declares it under `attributes:`. A step of the same name
+  in another workflow is never mixed up with it.
+- Other values: `init_routes` items go to routes and `init_datagrids` items to datagrids; `entity`,
+  `init_entities`, `class` and `form_type` to classes; `transition_service` to services; `acl_resource` to ACL
+  resources.
+- Imports follow Oro's semantics. `{ resource: f }` merges the file. `{ resource: f, workflow: X, as: Y,
+  replace: [...] }` merges the parts of X into Y, so a name used in Y also finds the steps and transitions of X.
+  In such an import, `workflow:` and `as:` go to the workflow, `resource:` opens the file (also `@Bundle:path`).
+  See the first line of `CheckoutBundle/Resources/config/oro/workflows/b2b_flow_checkout_single_page.yml`.
+- A quoted string in Twig or PHP that equals a workflow name goes to the workflow, when nothing else (service,
+  route, parameter, grid, operation, ACL) has that name.
+- **Hover** shows a workflow's definition files, or a step, transition, transition definition or attribute with
+  its workflow and place.
+
+### Menus (`navigation.yml`)
+
+Menus are read from every bundle's `Resources/config/oro/navigation.yml`. An item is often defined in one bundle
+and placed in the tree of another; all files count.
+
+```yaml
+# ShoppingListBundle/Resources/config/oro/navigation.yml
+navigation:
+    menu_config:
+        items:
+            shopping_list:                        # ← lists its places: this definition and the tree placement
+                route: 'oro_shopping_list_index'  # ← the route
+            frontend_shopping_lists:
+                acl_resource_id: 'oro_shopping_list_frontend_view'   # ← the ACL resource in acls.yml
+                extras:
+                    routes:
+                        - 'oro_shopping_list_frontend_update'        # ← the route
+                    condition: "config_value('oro_shopping_list.shopping_list_limit') != 1"   # ← the config field
+        tree:
+            application_menu:                     # ← every tree root named application_menu, in all bundles
+                children:
+                    sales_tab:                    # ← the definitions of the item (four bundles define it)
+                        children:
+                            shopping_list: ~      # ← the item under items: above
+    titles:
+        oro_shopping_list_view: '%label%'         # ← the route
+```
+
+```twig
+{# platform/NavigationBundle/Resources/views/ApplicationMenu/applicationMenu.html.twig #}
+{{ oro_menu_render('application_menu') }}
+```
+
+Click **`application_menu`**: lists the tree roots of that menu in every `navigation.yml`.
+
+- `extras.routes`: a full route name goes to the route. A pattern goes nowhere, but hover lists the matching
+  routes: on `routes: ['oro_user_role_*']` in `platform/UserBundle/Resources/config/oro/navigation.yml` it shows
+  the four `oro_user_role_...` routes. Matching is Oro's (`*` stands for `\w+`; a regex starts and ends with `/`).
+- In Twig, the menu name in `oro_menu_render('name')` and `oro_menu_get('name')` is always a menu. Elsewhere, menu
+  and item names count only inside `navigation.yml`.
+- **Hover** shows an item's definitions with route and label key and the menus it is placed in, or a menu's tree
+  roots.
+- **Find References** on a menu name lists the tree roots and the Twig render calls; on an item key, its
+  placements and definitions.
+
+### API configuration
+
+In `api.yml`, `api_frontend.yml` and other `api_*.yml` files: entity keys open the class and the other files that
+configure the entity; field names and each segment of a `property_path` open the property of the entity class;
+`target_class`, `form_type`, `documentation_resource`, `form_event_subscriber` and `acl_resource` open what they
+name; hover explains actions and sub-resources with their URLs.
+
+```yaml
+# ShoppingListBundle/Resources/config/oro/api_frontend.yml
+            fields:
+                name:                            # ← the property it maps to: ShoppingList::$label
+                    property_path: label         # ← ShoppingList::$label
+```
+
+Full guide with examples: **[docs/api.md](docs/api.md)**.
+
+### Layouts, themes, JS modules and assets
+
+In layout updates (`Resources/views/layouts/<theme>/`): imports open the import folder's layout file; block ids
+(`parentId`, `siblingId`, `id`, `tree:` keys) go to where the block is added; `blockType` opens the block type
+class; `themes:` opens the template; `parent:` in `theme.yml` opens the parent theme. In Twig block themes,
+`{% block _<block id>_widget %}` goes to where the block is added. In `jsmodules.yml`, `assets.yml`, Twig and
+other YAML, JS module names (`oroui/js/...`) and `bundles/...` paths open the file.
+
+```yaml
+# ShoppingListBundle/Resources/views/layouts/default/oro_shopping_list_frontend_view/layout.yml
+        - '@add':
+            id: no_shopping_lists                # ← lists every place that adds or uses the block
+            parentId: page_content               # ← where the block is added (UIBundle page/layout.yml)
+            blockType: block                     # ← the block type class: BaseType.php
+```
+
+Full guide with examples: **[docs/layouts.md](docs/layouts.md)**.
+
+### System configuration
+
+Fields and groups come from `system_configuration.yml`. A field `oro_shopping_list.shopping_list_limit` is also
+the setting `shopping_list_limit` of the bundle's `DependencyInjection/Configuration.php`
+(`SettingsBuilder::append`).
+
+```yaml
+# ShoppingListBundle/Resources/config/oro/system_configuration.yml
+system_configuration:
+    groups:
+        shopping_list_limit_section:                      # ← lists where the group is used
+            title: oro.shoppinglist.system_configuration.groups.shopping_list_limit.title
+    fields:
+        oro_shopping_list.shopping_list_limit:            # ← lists where the field is used
+            data_type: integer
+            type: Symfony\Component\Form\Extension\Core\Type\IntegerType   # ← the form type class
+    tree:
+        system_configuration:
+            commerce:
+                children:
+                    sales:                                # ← the group (defined in another bundle)
+                        children:
+                            shopping_list:
+                                children:
+                                    shopping_list_limit_section:                        # ← the group above
+                                        children:
+                                            - oro_shopping_list.shopping_list_limit     # ← the field above
+```
+
+Where a field name is recognised:
+
+```php
+// ShoppingListBundle/Datagrid/Extension/FrontendLineItemsGridExtension.php
+$this->configManager->get('oro_shopping_list.shopping_list_limit')
+
+// ShoppingListBundle/DependencyInjection/Configuration.php
+'shopping_list_limit' => ['value' => 0, 'type' => 'integer'],
+```
+
+Click **`oro_shopping_list.shopping_list_limit`** in `->get()`: opens the field in `system_configuration.yml`.
+Click **`shopping_list_limit`** in `Configuration.php`: lists the uses of the field.
+
+- A field is followed from `oro_config_value('oro_ui.navbar_position')` in Twig; from `->get()`, `->set()` and `->reset()` in PHP;
+  and from any YAML value that is a known `root.name` (service arguments, layout expressions such as
+  `getValue("...")`, `config_value('...')` conditions, `toggle:` in `features.yml`).
+- In `system_configuration.yml`: tree keys go to the group, list items and `api_tree` keys to the field,
+  `configurator:` and `handler:` values (`'@service::method'`) to the service and to the method.
+- **Uses** of a field (rule 2): the field, its line in `Configuration.php`, the tree and API tree entries, the
+  features it toggles, and its uses in YAML, Twig and the project's PHP.
+- A setting without a field (no entry in `system_configuration.yml`) goes to its line in `Configuration.php`.
+- **Hover** on a field shows the field with its data type, the setting, and the features it toggles.
+
+### Features
+
+Features come from `features.yml`. Inside it, each item goes to what it names:
+
+```yaml
+# ShoppingListBundle/Resources/config/oro/features.yml
+features:
+    shopping_lists:
+        routes:
+            - oro_shopping_list_index                    # ← the route
+        entities:
+            - Oro\Bundle\ShoppingListBundle\Entity\ShoppingList   # ← the class (also under api_resources)
+        operations:
+            - oro_shoppinglist_createorder               # ← the operation in actions.yml
+        configuration:
+            - oro_shopping_list.backend_product_visibility   # ← the system configuration field (or group)
+    saved_for_later:                                     # ← lists where the feature is used
+        toggle: oro_shopping_list.saved_for_later_enabled    # ← the system configuration field
+        datagrids:
+            - frontend-customer-user-shopping-list-saved-for-later-grid   # ← the datagrid
+```
+
+Also followed: `dependencies` (features), `workflows`, `placeholder_items`, `dashboard_widgets` (the widget in
+`dashboards.yml`) and `processes` (the process definition).
+
+Where a feature name is recognised:
+
+```twig
+{# ShoppingListBundle/Resources/views/ShoppingList/Frontend/buttons.html.twig #}
+... feature_enabled('shopping_list_create') and is_granted('oro_shopping_list_frontend_create')
+```
+
+```php
+// CheckoutBundle/Api/GuestCheckoutChecker.php
+return $this->featureChecker->isFeatureEnabled('guest_checkout');
+```
+
+```yaml
+# ShoppingListBundle/Resources/config/controllers.yml
+            - { name: oro_featuretogle.feature, feature: saved_for_later }
+
+# ShoppingListBundle/Resources/views/layouts/default/oro_shopping_list_frontend_view/layout.yml
+            optionValue: '=data["feature"].isFeatureEnabled("saved_for_later")'
+```
+
+Click the feature name in any of them: opens the feature in `features.yml` (every bundle that defines it). `calls`
+such as `[addFeature, ['consents']]` work too. **Hover** shows where the feature is defined and its toggle.
+
+### Placeholders
+
+```yaml
+# OrderBundle/Resources/config/oro/placeholders.yml
+placeholders:
+    placeholders:
+        scripts_before:                          # ← lists the files and templates that use the placeholder
+            items:
+                line_item_templates: ~           # ← the item below
+    items:
+        line_item_templates:                     # ← lists the placeholders and features that use the item
+            template: '@@OroOrder/Js/line_item_templates.js.twig'   # ← the template
+        order_create_for_customer_user_link:
+            applicable: '@oro_ui.placeholder.filter->isInstanceOf($entity$, Oro\Bundle\CustomerBundle\Entity\CustomerUser)'
+            acl: [ oro_order_create ]            # ← the ACL resource
+```
+
+On the `applicable:` line, click **`oro_ui.placeholder.filter`** for the service, **`isInstanceOf`** for the
+method in `PlaceholderFilter.php`, or the class name for the class. `action:` values go to the controller method.
+
+```twig
+{# platform/UIBundle/Resources/views/actions/view.html.twig #}
+{% placeholder view_navButtons with {entity: entity} %}
+```
+
+Click **`view_navButtons`**: opens the placeholder in every `placeholders.yml` that adds items to it. The function
+form `placeholder('name')` works too. **Hover** lists the items.
+
+### Other config files
+
+| File | What works |
+| --- | --- |
+| `search.yml` | The entity key goes to the class; hover adds its search alias and Find References lists every `search.yml` and `website_search.yml` that configures it. `route.name` goes to the route, `search_template` to the template. |
+| `website_search.yml` | The top-level entity classes go to the class. |
+| `entity.yml`, `entity_config.yml` | Class names go to the class: the keys of `entity_aliases`, `exclusions`, `virtual_fields` and `virtual_relations`, and the classes in their `query` joins. |
+| `processes.yml` | A definition key lists the triggers and features that use it; a key under `triggers:` and items of `exclude_definitions` go to the definition; `entity` goes to the class. |
+| `dashboards.yml` | A widget key lists the features that use it; `route` goes to the route, `acl` to the ACL resource, `twig` to the template. |
+| `acl_categories.yml` | A category key lists its uses. `category:` in `acls.yml` and in `#[Acl(category: '...')]` goes to the category. |
+| `permissions.yml` | Classes in `apply_to_entities` and `exclude_entities` go to the class. |
+| `charts.yml`, `twig.yml` | Template names go to the template. |
+| `query_designer.yml` | Entity classes, and `expr: '@Class'`, go to the class. |
+| `cache_metadata.yml` | The top-level class keys go to the class. |
+
+In every file under `Resources/config/oro/`, `'@service->method()'` and `'@service::method'` go to the service and
+to the method.
+
+### Action and condition keys
+
+Oro resolves the `'@name'` keys of actions and conditions through tagged services. The plugin takes you from the
+key to the PHP class behind it. It works in `actions.yml`, workflow files, `processes.yml` and any other YAML
+config outside the layout updates.
+
+```yaml
+# ShoppingListBundle/Resources/config/oro/actions.yml
+operations:
+    oro_shoppinglist_createorder:
+        actions:
+            - '@call_service_method':            # ← Oro\Component\Action\Action\CallServiceMethod
+                  service: oro_shopping_list.operation.create_order_draft_from_shopping_list   # ← the service definition
+                  method: createOrderDraftFromShoppingList
+            - '@redirect':                       # ← Oro\Component\Action\Action\Redirect
+```
+
+```yaml
+# CheckoutBundle/Resources/config/oro/workflows/b2b_flow_checkout/transitions.yml
+                        conditions:
+                            '@or':               # ← Oro\Component\ConfigExpression\Condition\Orx
+                                - '@empty': $checkout.customerUser
+                                - '@equal': [$checkout.customerUser.isGuest, true]   # ← …\Condition\EqualTo
+```
+
+Your own actions and conditions work the same way, as soon as their service has the tag:
+
+```yaml
+# Resources/config/services.yml of your bundle
+services:
+    acme_demo.condition.can_send:
+        class: Acme\Bundle\DemoBundle\Condition\CanSend
+        tags:
+            - { name: oro_action.condition, alias: acme_can_send }   # ← on the alias: lists the '@acme_can_send' keys
+```
+
+- The name is looked up among the services tagged `oro_action.action` and `oro_action.condition`. An alias with
+  several names (`alias: eq|equal`) registers each of them.
+- A name that is both an action and a condition (`@configurable`) opens the condition under `conditions` /
+  `preconditions`, and the action under `actions` and the like.
+- Inline maps work too: `conditions: { '@equal': [$a, 1] }`.
+- **Hover** shows the kind (action or condition), the class, the service id, the file and line of the tag, and the
+  first paragraph of the class's doc comment. On `'@or'` it reads "Implements logical OR operator."
+- **Find References** on a key lists the tag and every `'@name'` key in the config files of the project and of the
+  vendor bundles.
+- If the class is not found through Composer autoload, the jump goes to the tag in the service file.
+
+### Datagrid type names
+
+Works in `Resources/config/oro/datagrids.yml` and in the layout themes' `config/datagrids.yml`.
+
+```yaml
+# ShoppingListBundle/Resources/config/oro/datagrids.yml
+datagrids:
+    base-shopping-list-grid:
+        source:
+            type:         orm                    # ← OrmDatasource
+        columns:
+            subtotal:
+                type:          twig              # ← TwigTemplateProperty
+                frontend_type: html              # not followed: handled in JavaScript
+        properties:
+            view_link:
+                type:  url                       # ← UrlProperty
+        filters:
+            columns:
+                id:
+                    type:      number            # ← NumberFilter
+        actions:
+            view:
+                type:          navigate          # ← NavigateAction
+```
+
+| `type` under | Tag of the service | Example |
+| --- | --- | --- |
+| `source` | `oro_datagrid.datasource` | `orm` → `OrmDatasource` |
+| `columns.*`, `properties.*` | `oro_datagrid.extension.formatter.property` | `twig` → `TwigTemplateProperty`, `url` → `UrlProperty` |
+| `filters.columns.*` | `oro_filter.extension.orm_filter.filter` | `number` → `NumberFilter`, `string` → `StringFilter` |
+| `actions.*` | `oro_datagrid.extension.action.type` | `navigate` → `NavigateAction` |
+| `mass_actions.*` | `oro_datagrid.extension.mass_action.type` | `delete` → `DeleteMassAction` |
+
+- In a grid whose `source.type` is `search`, a filter type opens the search filter (tag
+  `oro_search.extension.search_filter.filter`) when there is one of that name.
+- The one-line form works too: `name: { type: string, data_name: p.name }`.
+- **Hover** shows the kind of type, the class, the service id and where the tag is.
+
+### Go to Oro Definition
+
+A picker over the Oro definitions of the project and its vendor bundles: datagrids, operations, action groups, ACL
+resources, workflows and menus. Each row shows the name, the type, and the file and line. Choosing a row opens the
+definition.
+
+Press **⌥⌘O** (Option-Command-O) on Mac or **Ctrl+Alt+O** on Windows / Linux, or run **Go to Oro Definition** from
+the command palette.
+
+Type part of a name to narrow the list: `shopping` shows the shopping list grids, operations and ACL resources
+together.
+
+The list comes from the index the language servers build. If the picker says there are no definitions yet, open a
+PHP, YAML or XML file of the project so that the index starts, then try again.
 
 ## Open files in vendor
 
-Mayoi's Quick Open (⌘P) lists only the files Git tracks, so it never shows the Composer vendor directory. The plugin
-adds a command that does:
+Mayoi's Quick Open (⌘P, Ctrl+P) lists only the files Git tracks, so it never shows the Composer vendor directory.
+The plugin adds a command that does:
 
-| Command | Shortcut | What it does |
-| --- | --- | --- |
-| **Open File (incl. vendor)** | ⌘⌥P (Ctrl+Alt+P) | Fuzzy-find any file: what Git lists (tracked and untracked, not ignored) plus every file of the vendor directory |
-| **Refresh File List (incl. vendor)** | none | Lists the files again now |
+| Command | Mac | Windows / Linux | What it does |
+| --- | --- | --- | --- |
+| **Open File (incl. vendor)** | ⌥⌘P | Ctrl+Alt+P | Fuzzy-find any file: what Git lists (tracked and untracked, not ignored) plus every file of the vendor directory |
+| **Refresh File List (incl. vendor)** | none | none | Lists the files again now |
 
-Ignored folders stay out because Git ignores them, and `var/`, `public/media/` and `public/bundles/` are left out even when Git tracks a file in them (the `openFileExcludes` default). In a folder that is not a
-Git repository, `var/`, `public/media/` and `public/bundles/` are left out. The `openFileExcludes` setting leaves out
-more, as globs relative to the folder: `["vendor/**/docs", "public/build"]`.
+- Ignored folders stay out because Git ignores them. `var/`, `public/media/` and `public/bundles/` are left out
+  even when Git tracks a file in them, and in folders that are not Git repositories. The `openFileExcludes`
+  setting changes that list; it takes globs relative to the folder, such as `["vendor/**/docs", "public/build"]`.
+- The list is made on the folder's machine (the SSH host for a remote folder) the first time you use the command,
+  and again in the background once it is a minute old.
+- Search ranks as Quick Open does: the file name first, so `Order.php` puts a file of exactly that name on top,
+  and a folder narrows it, as `Entity/Order`. With nothing typed, the files you opened recently come first.
 
-The list is made on the folder's machine (the SSH host for a remote folder) the first time you use a command, and
-again in the background once it is a minute old. Search ranks as Quick Open does: the file name first, so
-`Order.php` puts a file of exactly that name on top, and a folder narrows it, as `Entity/Order`. With nothing typed,
-the files you opened recently come first.
-
-To use ⌘P (or ⌘N) for it instead of Mayoi's own Quick Open (or New File), bind it in `keybindings.json`
-(**File → Open Keyboard Shortcuts (JSON)**, or `keybindings.json` at the bottom of the settings sidebar):
+To use ⌘P (Ctrl+P) for it instead of Mayoi's own Quick Open, bind it in `keybindings.json` (**File → Open
+Keyboard Shortcuts (JSON)**):
 
 ```json
 [
@@ -276,8 +772,59 @@ To use ⌘P (or ⌘N) for it instead of Mayoi's own Quick Open (or New File), bi
 ]
 ```
 
-Mayoi's Quick Open then has no shortcut; it stays in the **Go** menu and the command palette (⇧⌘P) as **Quick Open…**. Its `:line` and
-`@symbol` forms are not in the plugin's box.
+Use `"ctrl+p"` on Windows and Linux. Mayoi's Quick Open then has no shortcut; it stays in the **Go** menu and the
+command palette as **Quick Open…**. Its `:line` and `@symbol` forms are not in the plugin's box.
+
+## Limitations
+
+**General**
+
+- Only the places listed in this guide are followed. A string that is also a service id, a parameter or a route
+  keeps that meaning. In Twig and PHP strings a datagrid wins over an operation of the same name, and a workflow
+  name, a JS module or a bundle path counts only when nothing else claims the string.
+- Uses in PHP are read from the project's `src/` only, not from vendor bundles. Uses in YAML and Twig cover vendor
+  bundles too.
+- Uses are searched when you first ask for them: the first "list uses" reads the files once (about half a second
+  for a system configuration field on a large project); later requests are immediate.
+- No completion (see [PHP](#php)). Diagnostics come from Intelephense only; the plugin reports no problems in YAML
+  or Twig.
+- The plugin's `yaml` and `xml` language servers take every YAML and XML file of the folder. Another plugin that
+  brings a YAML or XML language server cannot run alongside them.
+- **Go to Route** and **Go to Oro Definition** in SSH folders need a `storagePath` relative to the project (the
+  default is).
+
+**Symfony**
+
+- Services that bundles create in PHP code (extensions and compiler passes), such as
+  `doctrine.orm.entity_manager`, are not known. Neither are services from attributes (`#[AsAlias]`,
+  `#[Autoconfigure]`) or `_instanceof`.
+- `when@env` blocks and every `config_*.yml` are all indexed: a service defined for several environments lists
+  every definition.
+- Routes added by loaders that run code (custom loader types other than `oro_auto` and `oro_expose`, routes built
+  in PHP) are not known.
+- Twig: blocks, macros, variables, and functions Twig defines in its parser (`block`, `parent`) are not followed.
+
+**Oro config**
+
+- Operations: `replace:` lists option names, so it is not followed. All-caps names (`DELETE`) are not followed in
+  Twig and PHP strings.
+- Workflows: `$.data` and `$attribute` paths, `workflows.php`, translations, `form_options.attribute_fields` and
+  the `section.name` paths in an import's `replace` are not followed.
+- Menus: PHP menu builders and providers, `uri`, `scope_type` and labels (translations) are not covered.
+- System configuration: in PHP, a field name held in a constant (`->get(self::KEY)`,
+  `Configuration::getConfigKeyByName('x')`) is not followed. Settings are read from
+  `SettingsBuilder::append($node, [...])` with a literal array only.
+- Features: `commands`, `cron_jobs`, `mq_topics`, `navigation_items` and `sidebar_widgets` are not followed.
+- Tagged names: tags written in XML service files or as PHP attributes are not read. Message queue topic names and
+  `frontend_type` values are not followed. `sanitize.yml` names database tables, so nothing opens there.
+
+**API, layouts and assets:** see the end of [docs/api.md](docs/api.md#limitations) and
+[docs/layouts.md](docs/layouts.md#limitations).
+
+**Editor (Mayoi)**
+
+- Diagnostics show as underlines, the status-bar count and **Show Problems** only.
+- There is no progress display for language servers; see [How indexing works](#how-indexing-works).
 
 ## Settings
 
@@ -295,58 +842,66 @@ Set these under `plugins.tabhan-oro` in settings.json, or on the Plugins page of
 | `storagePath` | `.mayoi/tabhan-oro` | Where the index cache and the servers' script go, relative to the project or absolute |
 | `autoExcludeCache` | `true` | Add the cache folder to `.git/info/exclude`, so Git ignores it |
 | `maxMemory` | `0` | Node heap limit for Intelephense, in MB. `0` keeps Node's default |
-| `openFileExcludes` | `["var", "public/media", "public/bundles"]` | Globs left out of **Open File**, such as `public/media` |
+| `openFileExcludes` | `["var", "public/media", "public/bundles"]` | Globs left out of **Open File (incl. vendor)** |
 
-The Composer vendor directory is always indexed, even when Git ignores it. It is read from
-`COMPOSER_VENDOR_DIR`, then from `config.vendor-dir` in `composer.json` (or in the file `COMPOSER` points to),
-and otherwise defaults to `vendor`. Intelephense's default excludes stay in place, including
-`**/vendor/**/{Tests,tests}/**`.
+The Composer vendor directory is always indexed, even when Git ignores it. It is read from `COMPOSER_VENDOR_DIR`,
+then from `config.vendor-dir` in `composer.json` (or in the file `COMPOSER` points to), and otherwise defaults to
+`vendor`. Intelephense's default excludes stay in place, including `**/vendor/**/{Tests,tests}/**`.
 
-The excludes are worked out when the server starts. After you change `.gitignore`, restart the server from
-**Plugins → Show Language Servers**.
+The excludes are worked out when the server starts. After you change `.gitignore` or the exclude settings, restart
+the server from **Plugins → Show Language Servers**.
 
-## PHP file icon
+### PHP file icon
 
 Mayoi's built-in file icons have none for PHP. The plugin brings a file icon theme, **Mayoi + PHP**, that gives
 `.php` files a purple code icon and leaves every other file and folder with Mayoi's own icons. Choose it under
-**View → Theme → File Icon Theme**. This needs a Mayoi release after 0.23.6, the first with plugin icon themes;
-older versions ignore the theme. Only one icon theme is active at a time, so with another theme (such as
-Material Icon Theme) you get that theme's PHP icon instead.
+**View → Theme → File Icon Theme**. It needs a Mayoi release after 0.23.6. Only one icon theme is active at a
+time, so with another theme (such as Material Icon Theme) you get that theme's PHP icon instead.
 
 ## How indexing works
 
-The first time you open a project, Intelephense parses every PHP file that is not excluded and writes an index
-to `.mayoi/tabhan-oro/` in the project. Until that finishes, features that work within the current file are
-available, but cross-file features are incomplete. Later starts read the cache and only parse the files that
-changed. Mayoi tells the server when files change while you edit.
+There are two indexes.
 
-To see when indexing has finished, open **Plugins → Show Plugin Log** and look for
-`Indexer: Indexing finished. N of N files indexed in X s.` Mayoi has no progress display for language servers.
+**The plugin's index** (Symfony and Oro navigation) is read statically from the files:
 
-Measured on a large real-world project (about 1 GB `vendor/`, Linux): the first index took about 1 min 45 s, with a
-peak of about 3 GB of memory for the Intelephense process and a 160 MB cache. Later starts are ready in about 10 s.
+- Classes are found through Composer's generated `vendor/composer/autoload_psr4.php` and `autoload_classmap.php`,
+  and the project's `composer.json` `autoload`.
+- Bundles are the `*Bundle.php` files under `src/` and the vendor directory, and those in `config/bundles.php`.
+- Config files are those under each bundle's `Resources/config/` and `config/` folders and the project's
+  `config/` (and `app/config/`). Controllers are the PHP files that routing imports load.
+- Layout files are read when you first use a layout lookup, so the first one takes a little longer.
 
-To force a full reindex, delete `.mayoi/tabhan-oro` in the project (on the SSH host for a remote folder), then
-restart the server from **Plugins → Show Language Servers**. Restarting alone is enough after you change
-`.gitignore` or the exclude settings.
+It is built when a server starts (two to three seconds on a large OroCommerce project) and follows changes:
+open documents as you type, other files when they change on disk.
 
-## Free and paid features
+**Intelephense's index** (PHP language features) is built the first time you open a project: Intelephense parses
+every PHP file that is not excluded and writes a cache to `.mayoi/tabhan-oro/` in the project. Until that
+finishes, PHP features that work within the current file are available, but cross-file features are incomplete.
+Later starts read the cache and only parse the files that changed.
 
-The free tier covers everything listed at the top (and completion, which this plugin does not support yet). Rename, Go to Implementation, Go to Type Definition and code
-actions need an Intelephense licence. Set `licenceKey` and Mayoi offers them when the server supports them.
+- To see when it has finished, open **Plugins → Show Plugin Log** and look for
+  `Indexer: Indexing finished. N of N files indexed in X s.`
+- Measured on a large real-world project (about 1 GB `vendor/`, Linux): the first index took about 1 min 45 s,
+  with a peak of about 3 GB of memory for the Intelephense process and a 160 MB cache. Later starts are ready in
+  about 10 s.
+- To force a full reindex, delete `.mayoi/tabhan-oro` in the project (on the SSH host for a remote folder), then
+  restart the server from **Plugins → Show Language Servers**.
 
 ## Development
 
 ```sh
-npm test                 # manifest, resolver, Symfony servers and Intelephense smoke tests (needs intelephense)
+npm test                 # manifest, resolver, Symfony and Oro servers, Intelephense smoke tests (needs intelephense)
 node scripts/build.mjs   # rebuild plugin.json after editing anything under src/
 mayoi plugin dev         # load the plugin from this folder; it reloads on save
 ```
 
 Mayoi runs each server's resolver as `node -e` on the machine where the folder is, so it also runs on SSH hosts.
-The resolver is tabhan-php's `src/resolve.js`, the bundled `src/server/` (compressed) and `src/symfony.js`. It writes
-the server script to the storage folder and starts it: `php` as a proxy in front of Intelephense, `yaml` and `xml`
-as their own servers.
+The resolver is tabhan-php's `src/resolve.js`, the bundled `src/server/` (compressed) and `src/symfony.js`. It
+writes the server script to the storage folder and starts it: `php` as a proxy in front of Intelephense, `yaml`,
+`xml` and `twig` as their own servers.
 
-Changes of tabhan-symfony are merged from its repository: `git fetch upstream && git merge upstream/develop`, then
-`node scripts/build.mjs`. The Oro behaviour lives in `src/server/platform.js`, tabhan-symfony's extension point. Plugin errors are under **Plugins → Show Plugin Log**.
+The Oro behaviour lives in `src/server/platform.js`, the extension point tabhan-symfony keeps for forks, and the
+modules it combines (`datagrids.js`, `actions.js`, `acls.js`, `workflows.js`, `navigation.js`, `api.js`,
+`layouts.js`, `assets.js`, `sysconfig.js`, `features.js`, `oroconfigs.js`, `tags.js`, `symbols.js`). Changes of
+tabhan-symfony are merged from its repository: `git fetch upstream && git merge upstream/develop`, then
+`node scripts/build.mjs`. Plugin errors are under **Plugins → Show Plugin Log**.
