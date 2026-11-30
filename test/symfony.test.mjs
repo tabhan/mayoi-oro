@@ -190,3 +190,32 @@ test("routes.json lists the routes for Go to Route", async () => {
   assert.deepEqual(home, { name: "app_home", path: "/", methods: [], controller: "App\\Controller\\HomeController::index",
     file: "src/Controller/HomeController.php", line: 8 });
 });
+
+test("routes: Symfony's default names, constants, groups, localized paths, when@env, XML, file imports", () => {
+  const R = require("../src/server/routes.js");
+  assert.equal(R.defaultName("Oro\\Bundle\\EmailBundle\\Controller\\EmailTemplateController", "createAction", 0), "oro_email_emailtemplate_create");
+  assert.equal(R.defaultName("App\\Controller\\Twice", "twice", 1), "app_twice_twice_1");
+  const php = `<?php
+namespace App\\Controller;
+/** The class does things. */
+class Ctl
+{
+    const ROUTE = 'ctl_dialog';
+    #[Route('/d', name: self::ROUTE)]
+    public function dialogAction() {}
+    #[Route('/u1')]
+    #[Route('/u2')]
+    public function twice() {}
+    #[IsGranted('x'), Route('/combined', name: 'comb')]
+    public function c() {}
+    #[Route(['en' => '/loc', 'fr' => '/lieu'], name: 'loc')]
+    public function l() {}
+}`;
+  const a = R.attributeRoutes(php).routes.map((r) => [r.id, r.path, r.controller.split("::")[0]]);
+  assert.deepEqual(a, [["ctl_dialog", "/d", "App\\Controller\\Ctl"], ["app_ctl_twice", "/u1", "App\\Controller\\Ctl"],
+    ["app_ctl_twice_1", "/u2", "App\\Controller\\Ctl"], ["comb", "/combined", "App\\Controller\\Ctl"], ["loc", "/loc", "App\\Controller\\Ctl"]]);
+  const y = R.yamlRoutes("home:\n  controller: A::b\n  path: /\nloc:\n  path:\n    en: /about\n    fr: /a-propos\n  controller: A::c\nwhen@dev:\n  wdt:\n    path: /_wdt\n    controller: A::d\n", "routes.yaml").routes;
+  assert.deepEqual(y.map((r) => [r.id, r.path]), [["home", "/"], ["loc", "/about"], ["wdt", "/_wdt"]]);
+  const x = R.xmlRoutes('<routes><route id="a" path="/a"/><route id="b" path="/b"><default key="_controller">X::y</default></route></routes>').routes;
+  assert.deepEqual(x.map((r) => [r.id, r.controller]), [["a", ""], ["b", "X::y"]]);
+});

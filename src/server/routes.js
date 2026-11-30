@@ -31,7 +31,9 @@ function yamlRoutes(text, file) {
   };
   for (let i = 0; i < ls.length; i++) {
     const l = ls[i];
-    const anc = ancs[i];
+    let anc = ancs[i];
+    if (anc.length && /^when@/.test(anc[0])) anc = anc.slice(1); // routes of one environment
+    else if (l.key !== null && anc.length === 0 && /^when@/.test(l.key)) { flush(); continue; }
     if (l.key !== null && !l.dash && anc.length === 0) {
       flush();
       cur = { id: l.key, line: l.line, character: l.keyCol, length: l.keyLen };
@@ -67,7 +69,10 @@ function set(d, k, raw) {
   if (!ROUTE_KEYS.includes(k)) return;
   const v = yaml.unquote(raw);
   if (k === "methods") d.methods = raw.startsWith("[") ? yaml.listOf(raw) : v.split("|").filter(Boolean);
-  else if (k === "path" || k === "resource" || k === "prefix") { if (!raw.startsWith("{")) d[k] = v; else if (k === "path") d.path = ""; }
+  else if (k === "path" || k === "resource" || k === "prefix") {
+    if (raw.startsWith("{")) { const first = Object.values(yaml.inlineMap(raw, 0))[0]; if (first) d[k] = yaml.unquote(first.value.trim()); } // localized: the first
+    else if (raw) d[k] = v; // empty: a localized map follows
+  }
   else d[k] = v;
 }
 
@@ -84,7 +89,7 @@ function xmlRoutes(text) {
       const r = Object.assign({ type: "route", id: A.id.value, path: A.path ? A.path.value : "",
         methods: A.methods ? A.methods.value.split(/[|,\s]+/).filter(Boolean) : [], controller: A.controller ? A.controller.value : "" },
       at(A.id.offset, A.id.length));
-      for (let j = i + 1; j < all.length && !(all[j].close && all[j].name === "route"); j++) {
+      for (let j = i + 1; !t.selfClose && j < all.length && !(all[j].close && all[j].name === "route"); j++) {
         const c = all[j];
         if (c.name === "default" && c.attrs.key && c.attrs.key.value === "_controller" && c.textEnd) r.controller = r.controller || c.text;
         if (c.name === "path" && c.textEnd && !r.path) r.path = c.text;
@@ -153,6 +158,8 @@ function argsAt(text, i) {
 // {path, name, methods} of Route(...) arguments, attribute or annotation style.
 function routeArgs(args) {
   const out = { path: null, name: null, methods: [] };
+  const nc = /\bname\s*[:=]\s*(?:self|static)::(\w+)/.exec(args);
+  if (nc) out.nameConst = nc[1];
   let first = true;
   const re = new RegExp("(?:(\\w+)\\s*[:=]\\s*)?(?:" + STR + "|(\\[[^\\]]*\\]|\\{[^}]*\\}))|,", "g");
   let m;
@@ -162,7 +169,7 @@ function routeArgs(args) {
     const s = m[2] !== undefined ? unesc(m[2]) : m[3] !== undefined ? unesc(m[3]) : null;
     if (!key && first && s !== null) out.path = s;
     else if ((key === "path" || key === "value") && s !== null) out.path = s;
-    else if (key === "path" && m[4]) { const f = /['"]([^'"]*)['"]/.exec(m[4]); if (f) out.path = f[1]; }
+    else if ((key === "path" || (!key && first)) && m[4]) { const f = /=>\s*['"]([^'"]*)['"]/.exec(m[4]); if (f) out.path = f[1]; } // localized: the first
     else if (key === "name" && s !== null) out.name = s;
     else if (key === "methods") out.methods = s !== null ? [s] : [...(m[4] || "").matchAll(/['"]([A-Za-z]+)['"]/g)].map((x) => x[1]);
     first = false;
@@ -170,11 +177,15 @@ function routeArgs(args) {
   return out;
 }
 
-// Symfony's default name of a route without one (AttributeClassLoader).
-function defaultName(cls, method) {
+// Symfony's default name of a route without one (FrameworkBundle's
+// AttributeRouteControllerLoader over AttributeClassLoader); index counts the
+// unnamed routes of the method before this one.
+function defaultName(cls, method, index) {
   let n = (cls.replace(/\\/g, "_") + "_" + method).toLowerCase();
-  n = n.replace(/(bundle|controller)_/g, "_").replace(/_+/g, "_");
-  return n;
+  if (index > 0) n += "_" + index;
+  n = n.replace(/(bundle|controller)_/g, "_");
+  if (/(Action|_action)$/.test(method)) n = n.replace(/action(_\d+)?$/, "$1");
+  return n.replace(/__/g, "_");
 }
 
 // #[Route(...)] / @Route(...) on a controller class and its methods.
@@ -182,32 +193,41 @@ function attributeRoutes(text) {
   const routes = [];
   if (!/(#\[|@)Route\b/.test(text)) return { routes, imports: [] };
   const ctx = php.imports(text);
-  const decl = /\b(?:class)\s+(\w+)/.exec(text);
+  const decl = /^[^\n*/#]*?\bclass\s+(\w+)/m.exec(text);
   if (!decl) return { routes, imports: [] };
   const cls = (ctx.ns ? ctx.ns + "\\" : "") + decl[1];
   const st = lineStarts(text);
-  const re = /(#\[\s*|@)Route\s*\(/g;
+  const re = /(#\[\s*|@|,\s*)Route\s*\(/g;
   const found = [];
   let m;
   while ((m = re.exec(text))) {
+    if (m[1][0] === ",") { // inside #[A(...), Route(...)]: an attribute group opens before it on the way back
+      const open = text.lastIndexOf("#[", m.index);
+      if (open < 0 || /[;{}]/.test(text.slice(open, m.index))) continue;
+    }
     const open = m.index + m[0].length - 1;
     const args = argsAt(text, open);
     if (args === null) continue;
     found.push({ at: m.index, end: open + args.length + 2, args: routeArgs(args) });
   }
+  const consts = (n) => { const c = new RegExp("\\bconst\\s+(?:\\w+\\s+)?" + n + "\\s*=\\s*(?:" + STR + ")").exec(text); return c ? unesc(c[1] !== undefined ? c[1] : c[2]) : null; };
   let prefix = { path: "", name: "" };
+  let lastMethod = null, unnamed = 0;
   for (const f of found) {
+    if (f.args.name === null && f.args.nameConst) f.args.name = consts(f.args.nameConst);
     // What follows: the class, or a method.
     const after = text.slice(f.end);
     const target = /^[^;{]*?\b(class\s+\w+|function\s+&?\s*(\w+))/.exec(after);
     if (!target) continue;
     if (target[1].startsWith("class")) { prefix = { path: f.args.path || "", name: f.args.name || "" }; continue; }
     const method = target[2];
-    const name = f.args.name !== null ? prefix.name + f.args.name : defaultName(cls, method);
-    const nameAt = f.args.name !== null ? text.indexOf(f.args.name, f.at) : f.end + target.index + target[0].length - method.length;
+    if (method !== lastMethod) { lastMethod = method; unnamed = 0; }
+    const name = f.args.name !== null ? prefix.name + f.args.name : defaultName(cls, method, unnamed++);
+    let nameAt = f.args.name !== null ? text.indexOf(f.args.name, f.at) : -1;
+    if (nameAt < 0 || nameAt > f.end) nameAt = f.end + target.index + target[0].length - method.length;
     const p = positionAt(st, nameAt);
     routes.push({ type: "route", id: name, path: prefix.path + (f.args.path || ""), methods: f.args.methods,
-      controller: cls + "::" + method, line: p.line, character: p.character, length: f.args.name !== null ? f.args.name.length : method.length,
+      controller: cls + "::" + method, line: p.line, character: p.character, length: nameAt < f.end ? f.args.name.length : method.length,
       attribute: true });
   }
   return { routes, imports: [] };

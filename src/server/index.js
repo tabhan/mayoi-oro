@@ -23,7 +23,7 @@ function merge(a, b) {
   return a || (b && (b.routes.length || b.imports.length)) ? out : null;
 }
 
-const ROUTING_YAML = /^[^\s#][^\n]*:[^\n]*\n(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]+(path|resource)\s*:/m;
+const ROUTING_YAML = /^[ \t]+(path|resource)\s*:|^[^\s#][^\n]*:\s*\{[^\n]*\b(path|resource)\s*:/m;
 
 function parserFor(file) {
   if (/\.ya?ml$/.test(file)) {
@@ -70,7 +70,7 @@ class Index {
     await this._load(d.files);
     this._rebuild();
     // Controllers: those of bundles and src/, and the folders routing files import.
-    const ctrl = d.controllerDirs.concat(this.routeImports.map((i) => this._importDir(i)).filter(Boolean));
+    const ctrl = d.controllerDirs.concat(this.routeImports.map((i) => this._importDir(i)).filter((x) => x && !x.file).map((x) => x.dir));
     const files = [], dirs = [];
     const { configFiles } = require("./discover");
     for (const dir of new Set(ctrl)) {
@@ -78,6 +78,7 @@ class Index {
       await configFiles(dir, files, 6, dirs);
     }
     for (const x of dirs) this.dirs.set(x, this._mtime(x));
+    for (const x of this.routeImports.map((i) => this._importDir(i))) if (x && x.file && x.file.endsWith(".php")) files.push(x.file);
     await this._load(files.filter((f) => f.endsWith(".php") && !this.files.has(f)));
     this._rebuild();
     this.checked = Date.now();
@@ -181,31 +182,39 @@ class Index {
       }
       for (const r of info.refs) push(r.type === "service" ? this.serviceRefs : this.paramRefs, r.id, Object.assign({ file }, r));
     }
-    // Attribute routes take the prefixes of the import that loads their folder.
-    const dirs = this.routeImports.map((i) => ({ i, dir: this._importDir(i) })).filter((x) => x.dir);
-    for (const e of attr) {
-      const imp = dirs.filter((x) => e.file === x.dir || e.file.startsWith(x.dir + path.sep))
-        .sort((a, b) => b.dir.length - a.dir.length)[0];
-      if (imp) { e.id = imp.i.namePrefix + e.id; e.prefix = imp.i.prefix; }
-      push(this.routes, e.id, e);
-    }
+    // Routes take the prefixes of the import that loads their file, or (attributes) their folder.
+    const targets = this.routeImports.map((i) => Object.assign({ i }, this._importDir(i) || {})).filter((x) => x.file || x.dir);
+    const byFile = new Map(targets.filter((x) => x.file).map((x) => [x.file, x.i]));
+    const dirs = targets.filter((x) => x.dir);
+    const prefixed = (e) => {
+      let imp = byFile.get(e.file);
+      if (!imp && e.attribute) {
+        const d = dirs.filter((x) => e.file.startsWith(x.dir + path.sep)).sort((a, b) => b.dir.length - a.dir.length)[0];
+        imp = d && d.i;
+      }
+      if (imp) { e.id = imp.namePrefix + e.id; e.prefix = imp.prefix; }
+    };
+    const plain = this.routes;
+    this.routes = new Map();
+    for (const e of attr.concat([...plain.values()].flat())) { prefixed(e); push(this.routes, e.id, e); }
     for (const list of this.routes.values()) {
       for (const e of list) {
-        e.fullPath = e.prefix && e.path.startsWith("/") ? e.prefix.replace(/\/+$/, "") + e.path : (e.prefix || "") + e.path;
+        const pre = e.prefix ? "/" + e.prefix.replace(/^\/+|\/+$/g, "") : "";
+        e.fullPath = pre && e.path && !e.path.startsWith("/") ? pre + "/" + e.path : pre + e.path;
         if (e.controller) push(this.routesByController, e.controller.replace(/^\\/, ""), e);
       }
     }
     if (this.onRoutes) this.onRoutes();
   }
 
-  // The folder an import of controllers loads, or null (a file, or a loader type).
+  // What an import loads: {file} (a routing file or one controller) or {dir} (controllers), or null.
   _importDir(i) {
-    if (!i.resource || i.resource === "." || /\.(ya?ml|xml)$/.test(i.resource)) return null;
+    if (!i.resource || i.resource === ".") return null;
     let p = this.resolvePath(i.file, i.resource.replace(/[*{].*$/, ""));
     if (!p) return null;
     p = p.replace(/\/+$/, "");
-    if (p.endsWith(".php")) p = path.dirname(p);
-    return p;
+    if (/\.(ya?ml|xml|php)$/.test(p)) return { file: p };
+    return { dir: p };
   }
 
   route(id) { return this.routes.get(id) || []; }
