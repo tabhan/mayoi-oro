@@ -1,0 +1,9 @@
+processes:
+    definitions:
+        acme_tag_process:
+            label: Tag process
+            entity: Oro\Bundle\UserBundle\Entity\User
+            preconditions:
+                '@acme_eq': [$a, $b]
+            actions_configuration:
+                - '@acme_call': { method: process }

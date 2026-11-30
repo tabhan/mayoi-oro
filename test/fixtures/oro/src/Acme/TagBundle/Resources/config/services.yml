@@ -1,0 +1,65 @@
+services:
+    acme_tag.action.call:
+        class: Acme\TagBundle\Action\AcmeCall
+        tags:
+            - { name: oro_action.action, alias: acme_call|acme_invoke }
+
+    acme_tag.action.both:
+        class: Acme\TagBundle\Action\AcmeBoth
+        tags:
+            - name: oro_action.action
+              alias: acme_both
+
+    acme_tag.condition.equal:
+        parent: acme_tag.condition.abstract
+        tags: [{ name: 'oro_action.condition', alias: 'acme_eq|acme_equal' }]
+
+    acme_tag.condition.abstract:
+        class: Acme\TagBundle\Condition\AcmeEqual
+        abstract: true
+
+    acme_tag.condition.both:
+        class: Acme\TagBundle\Condition\AcmeBoth
+        tags:
+            - { name: kernel.event_listener, event: acme, alias: acme_not_a_condition }
+            - { name: oro_action.condition, alias: acme_both }
+
+    acme_tag.condition.missing:
+        class: Acme\TagBundle\Condition\Missing
+        tags:
+            - { name: oro_action.condition, alias: acme_missing }
+
+    acme_tag.grid.source:
+        class: Acme\TagBundle\Grid\AcmeSource
+        tags:
+            - { name: oro_datagrid.datasource, type: acme_source }
+
+    acme_tag.grid.search_source:
+        class: Acme\TagBundle\Grid\AcmeSource
+        tags:
+            - { name: oro_datagrid.datasource, type: search }
+
+    acme_tag.grid.property:
+        class: Acme\TagBundle\Grid\AcmeProperty
+        tags:
+            - { name: oro_datagrid.extension.formatter.property, type: acme_prop }
+
+    acme_tag.grid.filter:
+        class: Acme\TagBundle\Grid\AcmeFilter
+        tags:
+            - { name: oro_filter.extension.orm_filter.filter, type: acme_string }
+
+    acme_tag.grid.search_filter:
+        class: Acme\TagBundle\Grid\AcmeSearchFilter
+        tags:
+            - { name: oro_search.extension.search_filter.filter, type: acme_string }
+
+    acme_tag.grid.action:
+        class: Acme\TagBundle\Grid\AcmeGridAction
+        tags:
+            - { name: oro_datagrid.extension.action.type, type: acme_nav }
+
+    acme_tag.grid.mass_action:
+        class: Acme\TagBundle\Grid\AcmeMassAction
+        tags:
+            - { name: oro_datagrid.extension.mass_action.type, type: acme_mass }

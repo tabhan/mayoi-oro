@@ -8,6 +8,9 @@ const grids = require("./datagrids");
 const actions = require("./actions");
 const acls = require("./acls");
 const workflows = require("./workflows");
+// DI-tagged names (tags.js) and oro.json for the Go to Oro Definition command (symbols.js).
+const tags = require("./tags");
+const symbols = require("./symbols");
 
 // Each hook of the Oro features in turn: the first answer wins (lists are joined).
 const first = (fn) => (...a) => { for (const f of fn) { const r = f(...a); if (r) return r; } return null; };
@@ -32,7 +35,7 @@ module.exports = {
 
   // Datagrids (datagrids.js), operations / action groups (actions.js), ACL resources (acls.js) and workflows (workflows.js).
   extraFiles: (index, discovered) => grids.extraFiles(index, discovered).concat(acls.extraFiles(index, discovered)),
-  indexFile: (index, file, text) => grids.indexFile(index, file, text).concat(actions.indexFile(index, file, text), acls.indexFile(index, file, text), workflows.indexFile(index, file, text)),
+  indexFile: (index, file, text) => (symbols.watch(index), tags.indexFile(index, file, text)).concat(grids.indexFile(index, file, text).concat(actions.indexFile(index, file, text), acls.indexFile(index, file, text), workflows.indexFile(index, file, text))),
   usageFile: grids.usageFile,
   usages: (index, text, file) => grids.usages(index, text, file).concat(actions.usages(index, text, file), acls.usages(index, text, file), workflows.usages(index, text, file)),
   // ACL keys and acls.yml first (the key names the id); then names in actions.yml; grids keep the
@@ -40,13 +43,14 @@ module.exports = {
   // before both: the call says the string is an ACL id.
   // Workflow files first (their keys and names are local to a workflow); workflow names in other
   // strings come last, when nothing else claims them.
-  target: (lang, text, pos, file, index, base) => workflows.fileTarget(lang, text, pos, file, index, base) || acls.target(lang, text, pos, file, index, base)
+  // '@action' / '@condition' keys and datagrid type values first (tags.js): nothing else means them.
+  target: (lang, text, pos, file, index, base) => tags.target(lang, text, pos, file, index, base) || workflows.fileTarget(lang, text, pos, file, index, base) || acls.target(lang, text, pos, file, index, base)
     || acls.callTarget(lang, text, pos, file, index, base)
     || (actions.isActionsFile(file) && lang === "yaml" ? actions.target(lang, text, pos, file, index, base) : null)
     || grids.target(lang, text, pos, file, index, base) || actions.target(lang, text, pos, file, index, base)
     || workflows.stringTarget(lang, text, pos, file, index, base),
-  definitions: first([grids.definitions, actions.definitions, acls.definitions, workflows.definitions]),
+  definitions: first([grids.definitions, actions.definitions, acls.definitions, workflows.definitions, tags.definitions]),
   references: async (index, t) => (await grids.references(index, t)) || (await actions.references(index, t)) || (await acls.references(index, t))
-    || (await workflows.references(index, t)),
-  hover: first([grids.hover, actions.hover, acls.hover, workflows.hover]),
+    || (await workflows.references(index, t)) || tags.references(index, t),
+  hover: first([grids.hover, actions.hover, acls.hover, workflows.hover, tags.hover]),
 };
