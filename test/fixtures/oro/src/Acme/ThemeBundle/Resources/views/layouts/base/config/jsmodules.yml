@@ -1,0 +1,4 @@
+aliases:
+    acme-banner$: acmetheme/js/app/components/banner-component
+app-modules:
+    - acme-banner

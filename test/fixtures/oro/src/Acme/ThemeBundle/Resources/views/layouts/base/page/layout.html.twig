@@ -1,0 +1,15 @@
+{% block _banner_widget %}
+    <div data-page-component-module="acmetheme/js/app/components/banner-component"
+         data-page-component-options="{{ {view: 'acme-slider'}|json_encode }}">
+        <img src="{{ asset('bundles/acmetheme/img/logo.svg') }}">
+        {{ block_widget(block) }}
+    </div>
+{% endblock %}
+
+{% block acme_banner_widget %}
+    {{ include('@AcmeThemeBundle/Resources/views/layouts/base/form.html.twig') }}
+{% endblock %}
+
+{% block _top_title_widget %}{% endblock %}
+
+{% block content %}{% endblock %}

@@ -1,0 +1,6 @@
+css:
+    inputs:
+        - 'bundles/acmetheme/base/scss/main.scss'
+        - 'bundles/acmetheme/base/scss/settings.scss'
+        - 'bundles/acmetheme/base/scss/missing.scss'
+    output: 'css/acme.css'

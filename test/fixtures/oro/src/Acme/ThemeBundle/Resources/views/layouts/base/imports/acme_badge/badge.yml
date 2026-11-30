@@ -1,0 +1,6 @@
+layout:
+    actions:
+        - '@add':
+            id: __icon
+            parentId: __root
+            blockType: acme_banner
