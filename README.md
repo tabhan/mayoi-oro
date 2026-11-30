@@ -10,12 +10,6 @@ signature help. It works in local folders and in SSH folders.
 Completion is not supported: in Mayoi 0.23.x, **Complete Word** does not show Intelephense's completions in this
 setup, and Mayoi drops the `use` statements completions carry. It may start working with a later Mayoi.
 
-This is the first of three plugins. It does not need the other two:
-
-1. **tabhan-php** (this one): PHP
-2. [tabhan-symfony](https://github.com/tabhan/mayoi-symfony): Symfony (Twig, YAML service config, console). Needs tabhan-php.
-3. [tabhan-oro](https://github.com/tabhan/mayoi-oro): OroCommerce. Needs tabhan-php and tabhan-symfony.
-
 ## Prerequisites
 
 Mayoi 0.23.0 or later. The PHP file icon needs a Mayoi release after 0.23.6; older versions ignore it.
@@ -30,12 +24,8 @@ If Intelephense is missing, Mayoi shows `npm install -g intelephense` when you o
 
 ## Install
 
-`mayoi plugin install` takes one plugin per call. Install them in this order:
-
 ```sh
 mayoi plugin install tabhan/mayoi-php
-mayoi plugin install tabhan/mayoi-symfony
-mayoi plugin install tabhan/mayoi-oro
 ```
 
 Installed this way, `mayoi plugin update tabhan-php` brings the latest release: the `main` branch only ever holds
@@ -87,7 +77,7 @@ changed. Mayoi tells the server when files change while you edit.
 To see when indexing has finished, open **Plugins → Show Plugin Log** and look for
 `Indexer: Indexing finished. N of N files indexed in X s.` Mayoi has no progress display for language servers.
 
-Measured on an OroCommerce 7.0 project (about 1 GB `vendor/`, Linux): the first index took about 1 min 45 s, with a
+Measured on a large real-world project (about 1 GB `vendor/`, Linux): the first index took about 1 min 45 s, with a
 peak of about 3 GB of memory for the Intelephense process and a 160 MB cache. Later starts are ready in about 10 s.
 
 To force a full reindex, delete `.mayoi/tabhan-php` in the project (on the SSH host for a remote folder), then
