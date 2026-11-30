@@ -85,6 +85,7 @@ function publicFile(index, short, rest, exts) {
 
 // "bundles/<short>/..." (also with a leading slash) and "@XBundle/...": the file, or null.
 function bundleFile(index, s) {
+  if (/(^|\/)\.\.(\/|$)/.test(s)) return null; // stay inside the bundle
   let m = /^\/?bundles\/([^/*]+)\/([^*]+)$/.exec(s);
   if (m) {
     const exts = [""];

@@ -131,6 +131,7 @@ function readFile(index, f, old) {
   let st;
   try { st = fs.statSync(f); } catch (e) { return null; }
   if (old && old.src === undefined && old.mtime === st.mtimeMs && old.size === st.size) return old;
+  if (st.size > 2 * 1024 * 1024) return null; // as the index: skip huge files
   try { return { mtime: st.mtimeMs, size: st.size, text: fs.readFileSync(f, "utf8") }; } catch (e) { return null; }
 }
 
@@ -316,7 +317,8 @@ function fileTarget(lang, text, pos, file, index) {
     // As Oro does: a name without ":" , "@" or a leading "/" is relative to the layout file.
     if (/^[@/]|:/.test(e.name)) return null;
     const f = path.resolve(path.dirname(file), e.name);
-    return fileTargetOf(e.name, fs.existsSync(f) ? f : null);
+    const inside = f.startsWith(index.root + path.sep);
+    return fileTargetOf(e.name, inside && fs.existsSync(f) ? f : null);
   }
   return { kind: "layout.block", name: e.name, theme: p.theme, imp: p.imp, useReferences: e.t === "add" };
 }

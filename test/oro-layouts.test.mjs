@@ -228,3 +228,10 @@ test("layouts: yaml and twig servers", async () => {
     assert.deepEqual(await d(twig, PAGE_TWIG, "acmetheme/js/app/components/banner-component", 5), [BANNER_JS]);
   } finally { yaml.kill(); twig.kill(); }
 });
+
+test("assets: bundle paths never leave the bundle", () => {
+  const assets = require("../src/server/assets.js");
+  const index = { root: "/nowhere", bundles: [], bundleDir: () => null };
+  assert.equal(assets.bundleFile(index, "bundles/acmetheme/../../../../../../etc/passwd"), null);
+  assert.equal(assets.bundleFile(index, "@AcmeThemeBundle/../../etc/passwd"), null);
+});
