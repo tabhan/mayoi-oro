@@ -22,7 +22,7 @@ test("manifest declares the php, yaml and xml servers with resolve", () => {
     [["tabhan-oro.php", ["php"]], ["tabhan-oro.yaml", ["yaml"]], ["tabhan-oro.xml", ["xml"]], ["tabhan-oro.twig", ["twig"]],
       ["tabhan-oro.javascript", ["javascript"]], ["tabhan-oro.html", ["html"]]]);
   assert.equal(servers[0].install, "npm install -g intelephense");
-  assert.equal(servers[4].install, "npm install -g typescript-language-server typescript");
+  assert.equal(servers[4].install, "npm install -g typescript-language-server typescript@5");
   for (const s of servers) {
     assert.ok(s.id.startsWith("tabhan-oro."));
     assert.equal(s.command, undefined, "command and resolve are exclusive");

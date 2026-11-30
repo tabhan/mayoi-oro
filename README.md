@@ -27,8 +27,11 @@ tabhan-php**: Mayoi runs one language server per language, and each of the three
 - **Required**, the two language servers the plugin builds on, in one command:
 
   ```sh
-  npm install -g intelephense typescript-language-server typescript
+  npm install -g intelephense typescript-language-server typescript@5
   ```
+
+  `typescript@5`: TypeScript 7 no longer ships the `tsserver.js` that typescript-language-server runs. A project
+  with its own TypeScript 5 or 6 in `node_modules` uses that one.
 
   Intelephense serves PHP files; typescript-language-server (with TypeScript) serves JavaScript files.
 
@@ -1005,7 +1008,7 @@ files (see [Prerequisites](#prerequisites)): Go to Definition on variables, func
 and symbols. The plugin starts it and passes its answers through. Install it with:
 
 ```sh
-npm install -g typescript-language-server typescript
+npm install -g typescript-language-server typescript@5
 ```
 
 then restart the server from **Plugins → Show Language Servers**. Without it, module names, imported names,
