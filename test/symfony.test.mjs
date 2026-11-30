@@ -69,6 +69,12 @@ test("yaml: %parameter%, method in calls and factory, import resource", async ()
   assert.deepEqual(await def(yaml, SVC, "packages/extra.yaml", 2), ["config/packages/extra.yaml:1"]);
 });
 
+test("yaml: a routing resource starting with @Bundle opens the file", async () => {
+  yaml.open("config/routes.yaml", "yaml");
+  assert.deepEqual(await def(yaml, "config/routes.yaml", "@AcmeDemoBundle/Resources", 5),
+    ["vendor/acme/demo-bundle/src/Resources/config/routing.xml:1"]);
+});
+
 test("yaml: unknown names give nothing", async () => {
   assert.deepEqual(await def(yaml, SVC, "autowire", 2), []);
   assert.deepEqual(await def(yaml, SVC, "@?logger", 4), []);
