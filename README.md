@@ -4,8 +4,11 @@ A [Mayoi](https://github.com/sorrycc/Mayoi) plugin that adds PHP language suppor
 [Intelephense](https://intelephense.com) language server (free tier).
 
 You get Go to Definition (F12 or Ctrl/⌘-click on a class name, `use` statement, type, method or PHPDoc type),
-hover, completion with auto-import, references, diagnostics, document and workspace symbols, formatting and
+hover, references, diagnostics, document and workspace symbols, formatting and
 signature help. It works in local folders and in SSH folders.
+
+Completion is not supported: in Mayoi 0.23.x, **Complete Word** does not show Intelephense's completions in this
+setup, and Mayoi drops the `use` statements completions carry. It may start working with a later Mayoi.
 
 This is the first of three plugins. It does not need the other two:
 
@@ -90,7 +93,7 @@ restart the server from **Plugins → Show Language Servers**. Restarting alone 
 
 ## Free and paid features
 
-The free tier covers everything listed at the top. Rename, Go to Implementation, Go to Type Definition and code
+The free tier covers everything listed at the top (and completion, which this plugin does not support yet). Rename, Go to Implementation, Go to Type Definition and code
 actions need an Intelephense licence. Set `licenceKey` and Mayoi offers them when the server supports them.
 
 ## Development

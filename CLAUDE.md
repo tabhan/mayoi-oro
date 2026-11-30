@@ -1,6 +1,6 @@
 # mayoi-php
 
-Mayoi plugin that gives PHP files Go to Definition, hover, completion, references, diagnostics, symbols and
+Mayoi plugin that gives PHP files Go to Definition, hover, references, diagnostics, symbols and
 formatting through the **Intelephense** language server.
 
 ## Scope
@@ -21,12 +21,14 @@ Decided requirements (see README for user-facing detail):
   info/exclude`). Never `.mayoi/plugins/` (reserved by Mayoi for project plugins).
 - Free tier only by default. Free: completion, hover, definition, references, diagnostics, symbols, formatting,
   signature help. Paid (do not rely on): rename, go to implementation/type definition, code actions.
+- Completion is out of scope (decided 2026-11-30): Mayoi 0.23.5 showed "No completion here" although
+  Intelephense returns items to a plain LSP client; not investigated further. Do not claim or test it.
 - Not in scope: Symfony, Twig, YAML, Oro (later plugins).
 - Tests: `npm test` (manifest, resolver, Intelephense smoke). Editor behaviour is checked manually by the user.
 
 ## Done when
 
-- On a real OroCommerce project (large `vendor/`), definition, hover, completion and diagnostics work, and indexing
+- On a real OroCommerce project (large `vendor/`), definition, hover and diagnostics work, and indexing
   finishes without Mayoi's plugin limits stopping it. Note the indexing time and memory in the README.
 - Opening a PHP file with Intelephense missing shows the install hint.
 - The README documents prerequisites (Node, intelephense), settings and the three-plugin install block.

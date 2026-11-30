@@ -111,12 +111,6 @@ test("hover shows the method's doc", { skip: !installed }, async () => {
   assert.match(JSON.stringify(h.contents), /Says hello/);
 });
 
-test("completion offers methods", { skip: !installed }, async () => {
-  const r = await request("textDocument/completion", pos(14, 25));
-  const items = Array.isArray(r) ? r : r.items;
-  assert.ok(items.some((i) => i.label === "greet"), items.map((i) => i.label).join(","));
-});
-
 test("diagnostics report an undefined function", { skip: !installed }, async () => {
   const d = await waitNote((m) => m.method === "textDocument/publishDiagnostics" && m.params.uri === main()
     && m.params.diagnostics.length > 0);
