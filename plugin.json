@@ -1,7 +1,7 @@
 {
   "name": "tabhan-symfony",
   "displayName": "Symfony (PHP, services)",
-  "version": "0.1.0",
+  "version": "0.2.0-dev",
   "description": "PHP support with Intelephense plus Symfony service navigation between YAML, XML and PHP config files and PHP classes",
   "main": "plugin/symfony.ts",
   "activation": [

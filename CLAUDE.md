@@ -53,6 +53,7 @@ Symfony features, so users install this plugin alone, never together with tabhan
   at the last release makes plain installs follow releases.
 - Release: fast-forward `develop` into `main`, bump `version` in `plugin.json`, tag `vX.Y.Z`, push both branches
   and the tag. The user tests from `develop` or `main` before a tag.
+- `develop` carries the next version with `-dev` (e.g. `0.2.0-dev`) so installs from it are told apart from releases.
 - The user has authorized pushing to this repo's GitHub remote ("改了就push").
 - Dependency direction: a plugin may know the plugins below it, never the ones above it, in code and docs.
 
