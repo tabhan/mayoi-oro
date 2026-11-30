@@ -142,7 +142,7 @@ test("oro.json: the definitions for Go to Oro Definition, sorted by name", () =>
   assert.deepEqual(find("operation", "acme_tag_op"), [ACTIONS + ":2"]);
   assert.deepEqual(find("action group", "acme_tag_group"), [ACTIONS + ":19"]);
   assert.deepEqual(find("datagrid", "acme-tag-grid"), [GRIDS + ":2"]);
-  assert.deepEqual([...new Set(list.map((s) => s.type))].sort(), ["ACL", "action group", "datagrid", "operation", "workflow"]);
+  assert.deepEqual([...new Set(list.map((s) => s.type))].sort(), ["ACL", "action group", "datagrid", "menu", "operation", "workflow"]);
   assert.deepEqual(Object.keys(list[0]), ["type", "name", "file", "line"]);
   assert.deepEqual(list.map((s) => s.name), list.map((s) => s.name).sort());
   // Written once per content.

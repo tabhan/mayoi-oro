@@ -4,14 +4,21 @@
 
 const fs = require("fs");
 const path = require("path");
-const grids = require("./datagrids");
-const actions = require("./actions");
-const acls = require("./acls");
-const workflows = require("./workflows");
-const nav = require("./navigation");
+const grids = require("./datagrids");     // datagrids.yml
+const actions = require("./actions");     // operations and action groups (actions.yml)
+const acls = require("./acls");           // ACL resources (acls.yml, #[Acl])
+const workflows = require("./workflows"); // workflows.yml and imported parts
+const nav = require("./navigation");      // menus (navigation.yml)
+const tags = require("./tags");           // DI-tagged names: '@action' / '@condition' keys, datagrid types
+const symbols = require("./symbols");     // oro.json for the Go to Oro Definition command
+const api = require("./api");             // api.yml, api_frontend.yml and other api_*.yml
+const layouts = require("./layouts");     // layout updates, theme.yml, block themes
+const assets = require("./assets");       // jsmodules.yml, assets.yml, bundles/... paths
 
 // Each hook of the Oro features in turn: the first answer wins (lists are joined).
 const first = (fn) => (...a) => { for (const f of fn) { const r = f(...a); if (r) return r; } return null; };
+const firstAsync = (fn) => async (...a) => { for (const f of fn) { const r = await f(...a); if (r) return r; } return null; };
+const all = (fn) => (...a) => [].concat(...fn.map((f) => f(...a) || []));
 
 // Oro's routing loaders (DistributionBundle\Routing\OroAutoLoader and
 // OroExposeLoader) load this file from every bundle.
@@ -31,25 +38,37 @@ module.exports = {
     return out;
   },
 
-  // Datagrids (datagrids.js), operations / action groups (actions.js), ACL resources (acls.js), workflows (workflows.js)
-  // and menus (navigation.js).
-  extraFiles: (index, discovered) => grids.extraFiles(index, discovered).concat(acls.extraFiles(index, discovered)),
-  indexFile: (index, file, text) => grids.indexFile(index, file, text).concat(actions.indexFile(index, file, text), acls.indexFile(index, file, text), workflows.indexFile(index, file, text), nav.indexFile(index, file, text)),
+  extraFiles: all([grids.extraFiles, acls.extraFiles, assets.extraFiles]),
+  indexFile: (index, file, text) => {
+    symbols.watch(index);
+    return all([tags.indexFile, grids.indexFile, actions.indexFile, acls.indexFile, workflows.indexFile, nav.indexFile,
+      api.indexFile, layouts.indexFile, assets.indexFile])(index, file, text);
+  },
   usageFile: grids.usageFile,
-  usages: (index, text, file) => grids.usages(index, text, file).concat(actions.usages(index, text, file), acls.usages(index, text, file), workflows.usages(index, text, file), nav.usages(index, text, file)),
-  // ACL keys and acls.yml first (the key names the id); then names in actions.yml; grids keep the
-  // strings of Twig and PHP over operations. ACL calls (is_granted, isGranted, AclAncestor) come
-  // before both: the call says the string is an ACL id.
-  // Menus first: their names count only in navigation.yml and the Twig menu functions.
-  // Workflow files next (their keys and names are local to a workflow); workflow names in other
-  // strings come last, when nothing else claims them.
-  target: (lang, text, pos, file, index, base) => nav.target(lang, text, pos, file, index) || workflows.fileTarget(lang, text, pos, file, index, base) || acls.target(lang, text, pos, file, index, base)
+  usages: all([grids.usages, actions.usages, acls.usages, workflows.usages, nav.usages]),
+
+  // Order matters: a place whose file says what it means comes first, plain strings last.
+  // - api.yml files: a key or value means what the API config says it is.
+  // - Menus: names count only in navigation.yml and the Twig menu functions.
+  // - '@action' / '@condition' keys and datagrid type values: nothing else means them.
+  // - Layout files, theme.yml and jsmodules.yml; then workflow files (names local to a workflow).
+  // - ACL keys and calls (is_granted, isGranted, AclAncestor): the call says the string is an ACL id.
+  // - Names in actions.yml; grids keep the strings of Twig and PHP over operations.
+  // - Workflow names, then public files / JS modules in other strings, when nothing else claims them.
+  target: (lang, text, pos, file, index, base) => api.target(lang, text, pos, file, index, base)
+    || nav.target(lang, text, pos, file, index)
+    || tags.target(lang, text, pos, file, index, base)
+    || layouts.fileTarget(lang, text, pos, file, index, base)
+    || workflows.fileTarget(lang, text, pos, file, index, base)
+    || acls.target(lang, text, pos, file, index, base)
     || acls.callTarget(lang, text, pos, file, index, base)
     || (actions.isActionsFile(file) && lang === "yaml" ? actions.target(lang, text, pos, file, index, base) : null)
     || grids.target(lang, text, pos, file, index, base) || actions.target(lang, text, pos, file, index, base)
-    || workflows.stringTarget(lang, text, pos, file, index, base),
-  definitions: first([grids.definitions, actions.definitions, acls.definitions, workflows.definitions, nav.definitions]),
-  references: async (index, t) => (await grids.references(index, t)) || (await actions.references(index, t)) || (await acls.references(index, t))
-    || (await workflows.references(index, t)) || (await nav.references(index, t)),
-  hover: first([grids.hover, actions.hover, acls.hover, workflows.hover, nav.hover]),
+    || workflows.stringTarget(lang, text, pos, file, index, base)
+    || layouts.stringTarget(lang, text, pos, file, index, base),
+  definitions: first([api.definitions, grids.definitions, actions.definitions, acls.definitions, workflows.definitions,
+    nav.definitions, tags.definitions, layouts.definitions]),
+  references: firstAsync([api.references, grids.references, actions.references, acls.references, workflows.references,
+    nav.references, tags.references, layouts.references]),
+  hover: first([api.hover, grids.hover, actions.hover, acls.hover, workflows.hover, nav.hover, tags.hover, layouts.hover]),
 };
