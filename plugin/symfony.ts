@@ -2,7 +2,7 @@
 import { openedLanguages, refreshFiles, requirePrograms } from "./main.ts";
 import { commands, editor, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
-import { LAUNCHER, RESOLVER } from "./launch.mjs";
+import { LAUNCHER, resolverArgs } from "./launch.mjs";
 import { classItems, declarationLine } from "./classes.mjs";
 import { bundleItems, routeItems, templateItems } from "./lists.mjs";
 import { pickLarge, timer } from "./pick.mjs";
@@ -122,7 +122,7 @@ async function run(at: Place): Promise<void> {
   if (!answered) {
     await window.progress("Indexing the project…", async () => {
       const input = JSON.stringify({ settings: settings.all() });
-      const r = await process.run("sh", ["-c", LAUNCHER, PREFIX, RESOLVER, "index"], { cwd: at.root, input, timeout: 60000 });
+      const r = await process.run("sh", ["-c", LAUNCHER, PREFIX, ...resolverArgs("index")], { cwd: at.root, input, timeout: 60000 });
       if (r.code !== 0) throw new Error(r.stderr.trim() || "the index could not start");
       const launch = JSON.parse(r.stdout);
       const b = await process.run(launch.command, launch.args.concat(token), { cwd: at.root, timeout: 300000 });
