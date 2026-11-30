@@ -1,5 +1,5 @@
 // Symfony commands, on top of tabhan-php's (./main.ts). Ids use PREFIX (./id.mjs).
-import { refreshFiles } from "./main.ts";
+import { refreshFiles, requirePrograms } from "./main.ts";
 import { commands, editor, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 import { LAUNCHER, RESOLVER } from "./launch.mjs";
@@ -7,6 +7,9 @@ import { classItems, declarationLine } from "./classes.mjs";
 
 type Route = { name: string; path: string; methods: string[]; controller: string; file: string; line: number };
 type Place = { root: string; dir: string };
+
+requirePrograms([{ name: "typescript-language-server", label: "typescript-language-server", setting: "javascriptPath",
+  packages: ["typescript-language-server", "typescript"], what: "JavaScript" }]);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function text(file: string): Promise<string | null> {

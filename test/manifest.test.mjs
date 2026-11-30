@@ -65,6 +65,11 @@ test("commands and shortcuts use the plugin's prefix; main exists", () => {
 
 test("main.ts exports what plugins built on this one call", () => {
   const src = readFileSync(join(repo, "plugin/main.ts"), "utf8");
-  for (const name of ["openFile", "refreshFiles"]) assert.match(src, new RegExp("export async function " + name + "\\("));
+  for (const name of ["openFile", "refreshFiles", "requirePrograms", "checkPrograms"]) assert.match(src, new RegExp("export (async )?function " + name + "\\("));
   for (const name of ["openFileCommand", "refreshFilesCommand"]) assert.match(src, new RegExp("export const " + name + " = "));
+});
+
+test("symfony.ts adds typescript-language-server to the programs the plugin looks for", () => {
+  const src = readFileSync(join(repo, "plugin/symfony.ts"), "utf8");
+  assert.match(src, /requirePrograms\(\[\{ name: "typescript-language-server", [^\]]*setting: "javascriptPath",\s*packages: \["typescript-language-server", "typescript"\]/);
 });

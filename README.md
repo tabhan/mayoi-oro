@@ -153,9 +153,20 @@ folders on. The servers run where the files are.
   `npm install -g intelephense typescript-language-server typescript`
 
 Without Intelephense, PHP files get only the Symfony names in strings; without typescript-language-server,
-JavaScript files get only module names. Mayoi shows the install hint for a missing Intelephense when you open a PHP
-file, but not for typescript-language-server (the plugin log says so), so install both up front. After installing,
-restart the servers from **Plugins → Show Language Servers**, or reopen the folder.
+JavaScript files get only module names and the names imports give.
+
+The plugin offers to install what is missing. When a folder opens, it looks for both programs on the folder's
+machine, where the servers would look: in the folder of the `node` it finds, then on the `PATH`. If one is not
+there, a notification says so with an **Install** button, which runs `npm install -g` with the missing packages on
+that machine (the SSH host for a remote folder) and shows npm's error if it fails. Afterwards, restart the servers
+from **Plugins → Show Language Servers** (the notification opens that list), or reopen the folder: a plugin cannot
+restart a language server itself.
+
+- The notification comes once per folder for the same missing programs. **Install Missing Language Servers** in the
+  command palette checks again at any time.
+- With the `path` or `javascriptPath` setting naming another program or path, the plugin checks that one and only
+  reports it missing; it never installs over your own choice.
+- Without npm on that machine, the notification shows the command to run instead.
 
 ## Install
 

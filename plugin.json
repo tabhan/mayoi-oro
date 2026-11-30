@@ -38,6 +38,11 @@
         "id": "tabhan-symfony.toggleTwigComment",
         "title": "Toggle Twig Comment",
         "title:zh-Hans": "切换 Twig 注释"
+      },
+      {
+        "id": "tabhan-symfony.installServers",
+        "title": "Install Missing Language Servers",
+        "title:zh-Hans": "安装缺失的语言服务器"
       }
     ],
     "keybindings": [
