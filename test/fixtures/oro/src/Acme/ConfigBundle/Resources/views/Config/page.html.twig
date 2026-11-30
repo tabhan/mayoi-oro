@@ -1,0 +1,6 @@
+{% if feature_enabled('acme_feature') %}
+    {{ oro_config_value('acme_config.enabled') }}
+    {% placeholder acme_config_buttons with {entity: entity} %}
+    {{ placeholder('acme_config_buttons') }}
+    {{ oro_config_value('acme_config.hidden_setting') }}
+{% endif %}

@@ -1,0 +1,5 @@
+query_designer:
+    aggregates:
+        acme_items:
+            functions:
+                - { name: Count, expr: '@Acme\ConfigBundle\Entity\Item' }

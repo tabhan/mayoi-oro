@@ -1,0 +1,17 @@
+placeholders:
+    placeholders:
+        acme_config_buttons:
+            items:
+                acme_config_item:
+                    order: 10
+                acme_config_other_item: ~
+    items:
+        acme_config_item:
+            template: '@@AcmeConfig/Config/item.html.twig'
+            applicable: "@acme_config.placeholder.filter->isApplicable($entity$)"
+        acme_config_other_item:
+            action: Acme\ConfigBundle\Controller\ConfigController::editAction
+            applicable: "@acme_config.placeholder.filter->isApplicable(acme_config.enabled)"
+            acl: [acme_config_edit]
+        acme_config_third_item:
+            applicable: '@acme_config.placeholder.filter->isApplicable($entity$, Acme\ConfigBundle\Entity\Item)'

@@ -1,0 +1,12 @@
+processes:
+    definitions:
+        acme_process:
+            label: Acme process
+            entity: Acme\ConfigBundle\Entity\Item
+            exclude_definitions: [acme_other_process]
+        acme_other_process:
+            entity: Acme\ConfigBundle\Entity\Item
+    triggers:
+        acme_process:
+            -
+                event: create

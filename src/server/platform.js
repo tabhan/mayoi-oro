@@ -70,3 +70,22 @@ module.exports = {
     nav.references, tags.references, layouts.references]),
   hover: first([api.hover, grids.hover, actions.hover, acls.hover, workflows.hover, nav.hover, tags.hover, layouts.hover]),
 };
+
+// ---- Named config entries: system configuration (sysconfig.js), features (features.js) and the
+// smaller Oro config files (oroconfigs.js). Their files and calls come before the hooks above;
+// their meanings for other strings (lateTarget) come after everything else.
+{
+  const prev = Object.assign({}, module.exports);
+  const mods = [require("./sysconfig"), require("./features"), require("./oroconfigs")];
+  const each = (hook, args) => mods.flatMap((m) => (m[hook] ? m[hook](...args) || [] : []));
+  const one = (hook, args) => { for (const m of mods) { const r = m[hook] && m[hook](...args); if (r) return r; } return null; };
+  Object.assign(module.exports, {
+    extraFiles: (...a) => prev.extraFiles(...a).concat(each("extraFiles", a)),
+    indexFile: (...a) => prev.indexFile(...a).concat(each("indexFile", a)),
+    usages: (...a) => prev.usages(...a).concat(each("usages", a)),
+    target: (...a) => one("target", a) || prev.target(...a) || one("lateTarget", a),
+    definitions: (...a) => prev.definitions(...a) || one("definitions", a),
+    references: async (...a) => (await prev.references(...a)) || (await mods[0].references(...a)) || mods[2].references(...a),
+    hover: (...a) => prev.hover(...a) || one("hover", a),
+  });
+}
