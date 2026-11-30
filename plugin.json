@@ -10,21 +10,6 @@
   "contributes": {
     "commands": [
       {
-        "id": "tabhan-oro.openFile",
-        "title": "Open File (incl. vendor)",
-        "title:zh-Hans": "打开文件（含 vendor）"
-      },
-      {
-        "id": "tabhan-oro.refreshFiles",
-        "title": "Refresh File List (incl. vendor)",
-        "title:zh-Hans": "刷新文件列表（含 vendor）"
-      },
-      {
-        "id": "tabhan-oro.goToRoute",
-        "title": "Go to Route",
-        "title:zh-Hans": "跳转到路由"
-      },
-      {
         "id": "tabhan-oro.toggleTwigComment",
         "title": "Toggle Twig Comment",
         "title:zh-Hans": "切换 Twig 注释"
@@ -37,23 +22,13 @@
     ],
     "keybindings": [
       {
-        "key": "ctrl+alt+p",
-        "mac": "cmd+alt+p",
-        "command": "tabhan-oro.openFile"
-      },
-      {
-        "key": "ctrl+alt+r",
-        "mac": "cmd+alt+r",
-        "command": "tabhan-oro.goToRoute"
-      },
-      {
         "key": "ctrl+alt+/",
         "mac": "cmd+alt+/",
         "command": "tabhan-oro.toggleTwigComment"
       },
       {
-        "key": "ctrl+alt+g",
-        "mac": "cmd+alt+g",
+        "key": "ctrl+;",
+        "mac": "cmd+;",
         "command": "tabhan-oro.goToOroSymbol"
       }
     ],

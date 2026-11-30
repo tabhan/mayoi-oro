@@ -9,8 +9,8 @@ Part of the [tabhan-oro guide](../README.md).
 | **Find References** | ⇧F12 | Shift+F12 |
 | **Go Back** | ⌃- | Alt+Left |
 
-The examples are real files of OroCommerce 7.0; open them with **Open File (incl. vendor)** (⌥⌘P on Mac,
-Ctrl+Alt+P on Windows / Linux). Paths starting with `ShoppingListBundle/` are under
+The examples are real files of OroCommerce 7.0; open them with **Go to Oro Definition** (⌘; on Mac,
+Ctrl+; on Windows / Linux), then **File (incl. vendor)**. Paths starting with `ShoppingListBundle/` are under
 `vendor/oro/commerce/src/Oro/Bundle/`. In the snippets, `# ← ` marks the name to click and says where it goes;
 lines not needed for the example are left out.
 

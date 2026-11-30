@@ -1,9 +1,14 @@
 // Oro commands, on top of the Symfony ones (./symfony.ts). Ids use PREFIX (./id.mjs).
-import "./symfony.ts";
+import { openFile, openFileCommand, refreshFilesCommand } from "./main.ts";
+import { goToRouteCommand } from "./symfony.ts";
 import { commands, settings, storage, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 
 type OroSymbol = { type: string; name: string; file: string; line: number };
+
+// Go to Oro Definition replaces the separate searches: Open File (incl. vendor) and Go to Route are
+// choices of its first box, and the file list refreshes itself, so those commands go.
+for (const c of [openFileCommand, refreshFilesCommand, goToRouteCommand]) c.dispose();
 
 type Route = { name: string; path: string; methods: string[]; controller: string; file: string; line: number };
 
@@ -43,12 +48,12 @@ commands.register(PREFIX + ".goToOroSymbol", async () => {
   if (last && types.includes(last)) types.sort((a, b) => (a === last ? -1 : b === last ? 1 : 0));
   const kind = await window.pick(types.map((t) => ({
     label: t,
-    description: t === FILES ? "Open File (incl. vendor)" : String(t === ALL ? all.length : counts.get(t)),
+    description: t === FILES ? "every file, vendor included" : String(t === ALL ? all.length : counts.get(t)),
     type: t,
   })), { placeholder: "Search what? (Enter repeats the last choice)" });
   if (!kind) return;
   storage.set("oroSymbolType", kind.type, { folder: true });
-  if (kind.type === FILES) { await commands.run(PREFIX + ".openFile"); return; }
+  if (kind.type === FILES) { await openFile(); return; }
   if (!all.length) {
     await window.notify("Nothing indexed yet: open a PHP, YAML or XML file of the project so that the index starts, then try again.");
     return;

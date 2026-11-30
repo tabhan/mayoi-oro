@@ -62,11 +62,8 @@ versions. Other choices:
 | **Hover** | Rest the pointer on the name, or ⌘K ⌘I | Rest the pointer on the name, or Ctrl+K Ctrl+I |
 | **Find References** | ⇧F12 | Shift+F12 |
 | **Go Back** / **Go Forward** | ⌃- / ⌃⇧- | Alt+Left / Alt+Right |
-| **Go to Oro Definition** | ⌥⌘G | Ctrl+Alt+G |
-| **Go to Route** | ⌥⌘R | Ctrl+Alt+R |
-| **Open File (incl. vendor)** | ⌥⌘P | Ctrl+Alt+P |
+| **Go to Oro Definition**: search definitions, routes, JS modules and files (vendor included) | ⌘; | Ctrl+; |
 | **Toggle Twig Comment** | ⌥⌘/ | Ctrl+Alt+/ |
-| **Refresh File List (incl. vendor)** | No shortcut: command palette | No shortcut: command palette |
 | Command palette | ⇧⌘P | Ctrl+Shift+P |
 
 Go to Definition, Show Hover, Find References, Go Back and Go Forward are Mayoi's own commands, also in the **Go**
@@ -85,7 +82,7 @@ Hover shows the same facts without leaving the file.
 ## What you can click
 
 The examples in this guide are real files of OroCommerce 7.0, so you can open them in your own project with
-**Open File (incl. vendor)**. Paths starting with `ShoppingListBundle/`, `CheckoutBundle/` or `OrderBundle/` are
+**Go to Oro Definition** (⌘; / Ctrl+;, then **File (incl. vendor)**). Paths starting with `ShoppingListBundle/`, `CheckoutBundle/` or `OrderBundle/` are
 under `vendor/oro/commerce/src/Oro/Bundle/`; paths starting with `platform/` are under
 `vendor/oro/platform/src/Oro/Bundle/`. In the snippets, `# ← ` marks the name to click and says where it goes;
 lines not needed for the example are left out.
@@ -196,9 +193,8 @@ Click **`oro_shopping_list_index`** in either: both open `ShoppingListController
 - **Hover** on a route name shows its methods, full path, controller and where it is defined. For example
   `oro_shopping_list_view` shows `/shoppinglist/view/{id}` and `ShoppingListController::viewAction`.
 - **Find References** on a route name lists its definition and the templates that link to it.
-- **Go to Route** (⌥⌘R on Mac, Ctrl+Alt+R on Windows/Linux) searches every route by name or path and opens its
-  definition. It reads the list the language servers write to `routes.json` in the storage folder, so open a PHP,
-  YAML or XML file of the project first.
+- **Go to Oro Definition** (⌘; on Mac, Ctrl+; on Windows/Linux), then **route**, searches every route by name or
+  path and opens its definition. See [Go to Oro Definition](#go-to-oro-definition).
 
 ### Twig
 
@@ -249,7 +245,7 @@ oro_expose:
 
 These two imports make Oro load `Resources/config/oro/routing.yml` from every bundle. The plugin does the same, so
 the routes of all Oro bundles and of your own bundles are known to everything in [Routes](#routes): click a route
-name anywhere, or use **Go to Route**. There is nothing to click on the import itself.
+name anywhere, or search them with **Go to Oro Definition** (⌘; / Ctrl+;). There is nothing to click on the import itself.
 
 ### Datagrids
 
@@ -740,7 +736,7 @@ A picker over the Oro definitions of the project and its vendor bundles: datagri
 resources, workflows, menus and JS modules. Each row shows the name, the type, and the file and line. Choosing a row opens the
 definition.
 
-Press **⌥⌘G** (Option-Command-G) on Mac or **Ctrl+Alt+G** on Windows / Linux, or run **Go to Oro Definition** from
+Press **⌘;** (Command-Semicolon) on Mac or **Ctrl+;** on Windows / Linux, or run **Go to Oro Definition** from
 the command palette.
 
 It is the one shortcut for every search the plugin offers. A first list asks what to search, each with its count:
@@ -749,10 +745,9 @@ It is the one shortcut for every search the plugin offers. A first list asks wha
 | --- | --- |
 | **All types** | every Oro definition and every route together |
 | ACL, action group, datagrid, JS module, menu, operation, route, workflow | only that type |
-| **File (incl. vendor)** | runs **Open File (incl. vendor)** |
+| **File (incl. vendor)** | every file of the project, vendor included |
 
-The choice you made last comes first, so ⌥⌘G then Enter repeats it. **Go to Route** (⌥⌘R) and **Open File (incl.
-vendor)** (⌥⌘P) keep their own shortcuts.
+The choice you made last comes first, so ⌘; then Enter repeats it.
 
 Type part of a name to narrow the list: `shopping` shows the shopping list grids, operations and ACL resources
 together.
@@ -832,12 +827,8 @@ first) and the module names above do not open.
 ## Open files in vendor
 
 Mayoi's Quick Open (⌘P, Ctrl+P) lists only the files Git tracks, so it never shows the Composer vendor directory.
-The plugin adds a command that does:
-
-| Command | Mac | Windows / Linux | What it does |
-| --- | --- | --- | --- |
-| **Open File (incl. vendor)** | ⌥⌘P | Ctrl+Alt+P | Fuzzy-find any file: what Git lists (tracked and untracked, not ignored) plus every file of the vendor directory |
-| **Refresh File List (incl. vendor)** | none | none | Lists the files again now |
+**Go to Oro Definition** (⌘; / Ctrl+;) then **File (incl. vendor)** fuzzy-finds any file: what Git lists (tracked
+and untracked, not ignored) plus every file of the vendor directory.
 
 - Ignored folders stay out because Git ignores them. `var/`, `public/media/` and `public/bundles/` are left out
   even when Git tracks a file in them, and in folders that are not Git repositories. The `openFileExcludes`
@@ -874,7 +865,7 @@ command palette as **Quick Open…**. Its `:line` and `@symbol` forms are not in
   or Twig.
 - The plugin's `yaml` and `xml` language servers take every YAML and XML file of the folder. Another plugin that
   brings a YAML or XML language server cannot run alongside them.
-- **Go to Route** and **Go to Oro Definition** in SSH folders need a `storagePath` relative to the project (the
+- **Go to Oro Definition** in SSH folders need a `storagePath` relative to the project (the
   default is).
 
 **Symfony**
@@ -942,7 +933,7 @@ Set these under `plugins.tabhan-oro` in settings.json, or on the Plugins page of
 | `javascriptPath` | `typescript-language-server` | The typescript-language-server program for JavaScript files, by name or path. When it is not found, only module names and `routing.generate()` work |
 | `javascriptArgs` | `["--stdio"]` | Its arguments |
 | `tsserverPath` | empty | The `tsserver.js` of a TypeScript 5 or 6, when the project has none in `node_modules` and none is installed next to typescript-language-server |
-| `openFileExcludes` | `["var", "public/media", "public/bundles"]` | Globs left out of **Open File (incl. vendor)** |
+| `openFileExcludes` | `["var", "public/media", "public/bundles"]` | Globs left out of the **File (incl. vendor)** search |
 
 The Composer vendor directory is always indexed, even when Git ignores it. It is read from `COMPOSER_VENDOR_DIR`,
 then from `config.vendor-dir` in `composer.json` (or in the file `COMPOSER` points to), and otherwise defaults to
