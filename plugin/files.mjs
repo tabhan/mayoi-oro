@@ -1,4 +1,4 @@
-// Pure helpers of the Open File / Open Class commands (no Mayoi API here, so
+// Pure helpers of the Open File command (no Mayoi API here, so
 // that node --test can load them).
 
 // A POSIX sh script that prints the folder's files, one relative path a line:
@@ -53,46 +53,15 @@ export function globRe(g) {
   return new RegExp("^" + src + "(/.*)?$");
 }
 
-const split = (p) => {
-  const i = p.lastIndexOf("/");
-  return i < 0 ? ["", p] : [p.slice(0, i), p.slice(i + 1)];
-};
-
-// Pick items for files, the recent ones first (recent: relative paths, newest first).
+// Pick items for files, the recent ones first (recent: relative paths, newest
+// first). The label is the whole relative path: Mayoi's matcher scores it as
+// Quick Open does, the file name first, so "Order.php" puts that file on top
+// and "Entity/Order" matches folders too.
 export function fileItems(paths, recent) {
   const all = new Set(paths);
   const first = (recent || []).filter((p) => all.has(p));
   const seen = new Set(first);
-  return first.concat(paths.filter((p) => !seen.has(p))).map((p) => {
-    const [dir, name] = split(p);
-    return { label: name, description: dir };
-  });
-}
-
-// The relative path of a file item; a class item's label lacks ".php".
-export function itemPath(it, ext = "") {
-  return (it.description ? it.description + "/" : "") + it.label + ext;
-}
-
-const TESTS = /(^|\/)(tests?|Tests?|Fixtures?|fixtures?)\//;
-
-// Pick items for PHP classes: a .php file named like a class (PSR-4), outside
-// test folders of the vendor directory.
-export function classItems(paths, vendor, recent) {
-  const v = vendor + "/";
-  return fileItems(paths.filter((p) => {
-    if (!p.endsWith(".php")) return false;
-    const name = split(p)[1];
-    if (!/^[A-Z][A-Za-z0-9_]*\.php$/.test(name)) return false;
-    return !(p.startsWith(v) && TESTS.test(p.slice(v.length)));
-  }), recent).map((it) => { it.label = it.label.slice(0, -4); return it; });
-}
-
-// 1-based line of the declaration of class name in a PHP file's text, or 0.
-export function classLine(text, name) {
-  const re = new RegExp("^[^\\n*/#]*?\\b(?:class|interface|trait|enum)\\s+" + name + "(?![\\w])", "m");
-  const m = re.exec(text);
-  return m ? text.slice(0, m.index).split("\n").length : 0;
+  return first.concat(paths.filter((p) => !seen.has(p))).map((p) => ({ label: p }));
 }
 
 // The recent list with path in front, at most max long.
