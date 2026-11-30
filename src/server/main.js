@@ -246,8 +246,10 @@ const INDEX_WAIT = 700;
 const delay = (ms, v) => new Promise((r) => { const t = setTimeout(() => r(v), ms); if (t.unref) t.unref(); });
 
 // The target under the cursor: {t, file}. Requests never wait for the files to be looked
-// at again (refresh): that runs behind the answer. While the index builds, a place whose
-// text is nothing of ours is answered at once, any other after INDEX_WAIT at the latest.
+// at again (refresh): that runs behind the answer. While the index builds, a request waits
+// for it INDEX_WAIT at the most and is then answered without it. A proxy does not wait at all
+// where the text shows that the place is none of ours (no target, and no string that the
+// index could know), so that the upstream server's answer is not held back.
 async function target(params) {
   const text = docs.get(params.textDocument.uri);
   if (text === undefined || !index) return { t: null };
@@ -258,7 +260,7 @@ async function target(params) {
     return t || (mode === "twig" ? twig.fileTarget(params.position, file) : null);
   };
   if (!index.isReady) {
-    if (!find()) return { t: null };
+    if (proxied && !find() && !js.stringAt(text, params.position)) return { t: null };
     await Promise.race([index.build().catch(() => {}), delay(INDEX_WAIT)]);
     if (!index.isReady) return { t: null };
   }

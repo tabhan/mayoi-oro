@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { fixtureRepo, runServerResolver } from "./helpers.mjs";
+import { fixtureRepo, repo, runServerResolver } from "./helpers.mjs";
 import { Client } from "./client.mjs";
 
 const require = createRequire(import.meta.url);
@@ -22,7 +22,9 @@ const php = require("../src/server/php.js");
 const js = require("../src/server/js.js");
 const twig = require("../src/server/twig.js");
 
-const STORAGE = ".mayoi/tabhan-symfony";
+// The plugin's name: a fork runs these tests under its own.
+const NAME = JSON.parse(readFileSync(join(repo, "plugin.json"), "utf8")).name;
+const STORAGE = ".mayoi/" + NAME;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 20000) => {
   for (const end = Date.now() + ms; Date.now() < end;) {
@@ -400,7 +402,7 @@ process.stdin.on("end", () => process.exit(0));
 function phpProxy(root, mode) {
   const dir = mkdtempSync(join(tmpdir(), "tabhan-fake-"));
   writeFileSync(join(dir, "fake.js"), FAKE);
-  const launch = runServerResolver("tabhan-symfony.yaml", root);
+  const launch = runServerResolver(NAME + ".yaml", root);
   launch.args = launch.args.map((a) => (a === "yaml" ? "php" : a));
   launch.env = { ...launch.env, TABHAN_SYMFONY_UPSTREAM: JSON.stringify({ command: process.execPath, args: [join(dir, "fake.js")], env: {} }),
     FAKE_MODE: mode, FAKE_LOG: join(dir, "log"), FAKE_FLAG: join(dir, "flag") };
@@ -559,18 +561,16 @@ test("php server: classes.json gains the class of a new file that is saved", asy
 
 test("own servers: no request waits for the index or for Rebuild Index; a cancel is answered at once", async () => {
   const root = slowProject();
-  const c = new Client(runServerResolver("tabhan-symfony.yaml", root), root);
+  const c = new Client(runServerResolver(NAME + ".yaml", root), root);
   try {
     indexedAt(c);
     await c.initialize();
     c.open(SVC, "yaml");
-    // Nothing of ours under the cursor: answered without the index.
-    const none = await timed(c.request("textDocument/hover", { textDocument: { uri: c.uri(SVC) }, position: { line: 0, character: 0 } }));
-    assert.equal(none.result, null);
-    assert.equal(indexedAt(c), 0, "answered before the index was built");
-    // One of ours: at most a moment's wait, then answered without it.
+    // At most a moment's wait for the index, then the answer without it.
     const mine = await timed(c.request("textDocument/hover", c.at(SVC, "@app.newsletter", 3)));
+    assert.equal(mine.result, null);
     assert.ok(mine.ms < 2000, mine.ms + " ms");
+    assert.equal(indexedAt(c), 0, "answered before the index was built");
     // A cancelled request is answered at once.
     if (!indexedAt(c)) {
       const id = c.nextId;
@@ -596,8 +596,8 @@ test("own servers: no request waits for the index or for Rebuild Index; a cancel
 
 test("servers of one folder: one writes the side files, another takes over when it is gone; a save reaches the others", async () => {
   const root = fixtureRepo({ name: "symfony" });
-  const a = new Client(runServerResolver("tabhan-symfony.yaml", root), root);
-  const b = new Client(runServerResolver("tabhan-symfony.xml", root), root);
+  const a = new Client(runServerResolver(NAME + ".yaml", root), root);
+  const b = new Client(runServerResolver(NAME + ".xml", root), root);
   const stored = (n) => { try { return readFileSync(join(root, STORAGE, n), "utf8"); } catch (e) { return null; } };
   try {
     await a.initialize();
