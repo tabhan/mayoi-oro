@@ -56,9 +56,10 @@ Symfony features, so users install this plugin alone, never together with tabhan
   shared by all callers (`build`); no server is waited for unless a file of a server language was opened
   (`openedLanguages`); `reindex.done` may carry `<token> ok` / `<token> fail <message>` (plugin reads both forms).
 - Server speed and failures (decided 2026-12-01, after an audit; `test/robust.test.mjs` holds each rule):
-  - No request waits for the index: while it builds, a place that is nothing of ours is answered at once and any
-    other after 700 ms at the latest (own servers: null; proxies: the upstream's answer). `refresh` (the stat pass)
-    and Rebuild Index run behind the answers; Rebuild Index builds a second index and swaps it in.
+  - No request waits for the index: while it builds, an own server answers after 1.2 s at the latest with null (a
+    start from the parse cache takes 0.8 s on a large project), a proxy after 0.7 s with the upstream's answer, and
+    at once where the text shows the place is not ours (no target and no string). `refresh` (the stat pass) and
+    Rebuild Index run behind the answers; Rebuild Index builds a second index and swaps it in.
   - The proxies forward every message at once and in order, and work out our part beside it. Ours that stands
     alone (a definition) answers at once; ours that joins (hover, references) answers alone after 2.5 s without the
     upstream. A cancel is answered at once. An upstream that ends is started again once (initialize and the open
@@ -66,15 +67,22 @@ Symfony features, so users install this plugin alone, never together with tabhan
   - `setOpen` only notes the text; the maps (read through getters) take it in at the next read, one file at a time
     (`_apply`), at the file's place in the order of the files. Never loop over all files per change.
   - `index.usages()` is one shared scan, kept per file (time and size; a document change reads that file alone; a
-    change of the names the index defines, `namesGen`, reads all again). A save is told to the other servers through
-    the storage folder's `changed` file.
+    change of the names the index defines, `namesGen`, reads all again; once a minute the files' times are looked
+    at). It runs a second after the index is ready, before the class list. A save is told to the other servers
+    through the storage folder's `changed` file (`<pid> <count> <file>`); each reads that file again (`index.saved`).
+  - Folders are listed and files read in slices of a few ms with a pause after each (`pacer` in `files.js`), not
+    with one awaited call per file: a third of the time, and no request waits longer than a slice.
+  - Bundles and config files are indexed in the order of their paths, so the order of definitions is the same at
+    every start.
   - The storage folder also holds `index-<hash>.json` (the parse cache by file time and size; the first build of a
     folder holds `index-<hash>.json.lock` and the other servers wait for its cache), `writer` (the lease of the one
     server that writes the side files) and `classes.hash`.
   - Files are read through `src/server/files.js` (`readText`, `readStat`: 2 MB cap checked before the read). Line
     scanners skip lines over 2,000 characters; patterns use `[ \t]*` at line starts and no two adjacent
     quantifiers that match the same characters.
-  - Servers run with `--max-semi-space-size=4` (about 100 MB less memory each).
+  - Servers run with `--max-semi-space-size=4 --expose-gc` and collect once after the first usage scan and after
+    Rebuild Index (about 180 MB less memory each on a large project). The node options come before the script in
+    the launch's `args`.
 - JavaScript import following (decided 2026-12-01): a name an import gave, or a member of it, opens the module's
   declaration when typescript-language-server's answer is empty or stops at the import line (`js.importAt`,
   `js.exported`).
