@@ -9,9 +9,10 @@ import { pickLarge, timer } from "./pick.mjs";
 import { fileCache, hostOf, isMissing, parseDone, reaches, serversLikely } from "./reindex.mjs";
 
 type Place = { root: string; dir: string };
-type Stat = { mtime: number; size: number } | null;
+type Stat = { mtime: number; size: number };
 type Item = { label: string; description?: string; detail?: string };
-type Located = Item & { file: string; line: number };
+type Located = { label: string; description?: string; detail?: string; file: string; line: number };
+type Done = { token: string; ok: boolean; message: string };
 
 requirePrograms([{ name: "typescript-language-server", label: "typescript-language-server", setting: "javascriptPath",
   packages: ["typescript-language-server", "typescript@5"], what: "JavaScript", languages: ["javascript"] }]);
@@ -57,15 +58,15 @@ async function read(file: string): Promise<string | null> {
 
 // The stats of files of the storage folder, null for a missing one. Throws when the machine
 // does not answer.
-async function stats(at: Place, names: string[]): Promise<Stat[]> {
+async function stats(at: Place, names: string[]): Promise<(Stat | null)[]> {
   const st = await Promise.all(names.map((n) => workspace.stat(at.dir + "/" + n).catch(() => null)));
-  if (st.some((x: Stat) => !x) && !(await reachable(at))) throw lost(at);
+  if (st.some((x: Stat | null) => !x) && !(await reachable(at))) throw lost(at);
   return st;
 }
 
 // Reads a file of the storage folder every 500 ms until ready(its text) answers a value, for ms
 // at most (then undefined). Three reads in a row that fail with the machine not answering end it.
-async function poll<T>(at: Place, name: string, ms: number, ready: (text: string | null) => T | undefined): Promise<T | undefined> {
+async function poll(at: Place, name: string, ms: number, ready: (text: string | null) => unknown): Promise<unknown> {
   let errors = 0;
   for (const end = Date.now() + ms; Date.now() < end;) {
     let text: string | null = null;
@@ -131,10 +132,10 @@ async function run(at: Place): Promise<void> {
     console.log("index: " + t.text());
     return;
   }
-  const done = await window.progress("Indexing the project…", () => poll(at, "reindex.done", 120000, (text) => {
+  const done = (await window.progress("Indexing the project…", () => poll(at, "reindex.done", 120000, (text) => {
     const d = parseDone(text);
     return d && reaches(d.token, token) ? d : undefined;
-  }));
+  }))) as Done;
   t.lap("build by the servers");
   console.log("index: " + t.text());
   if (!done) throw new Error("the language servers did not finish the index within 120 s; see Plugins → Show Plugin Log");
@@ -149,7 +150,7 @@ const made = fileCache(40 << 20);
 
 // The stats of index files, after building the index when one is missing (with progress in the
 // status bar). null after a message when that fails.
-export async function ensure(at: Place, names: string[], optional: string[] = []): Promise<Stat[] | null> {
+export async function ensure(at: Place, names: string[], optional: string[]): Promise<(Stat | null)[] | null> {
   try {
     let st = await stats(at, names.concat(optional));
     if (st.slice(0, names.length).some((x) => !x)) {
@@ -165,10 +166,10 @@ export async function ensure(at: Place, names: string[], optional: string[] = []
 
 // What make gives for the parsed file name of the storage folder (st: its stat), kept under
 // name and as. make may answer a promise.
-async function load<T>(at: Place, name: string, st: Stat, as: string, make: (data: unknown) => T | Promise<T>): Promise<T> {
+async function load(at: Place, name: string, st: Stat | null, as: string, make: (data: unknown) => unknown): Promise<any> {
   const file = at.dir + "/" + name, key = file + "\n" + as;
   const kept = made.get(key, st);
-  if (kept !== undefined) return kept as T;
+  if (kept !== undefined) return kept;
   const t = timer();
   const text = await workspace.readFile(file);
   t.lap("read");
@@ -186,12 +187,12 @@ async function unreadable(at: Place, e: unknown) {
   return isMissing(e) || (await reachable(at)) ? "An index file could not be read; run Rebuild Index." : message(lost(at));
 }
 
-type Source<T> = { name: string; as: string; make: (data: unknown) => T | Promise<T> };
+type Source = { name: string; as: string; make: (data: unknown) => unknown };
 
 // What the sources make from their index files, in order; a missing file gives make(null).
 // The index is built first when a file is missing. null (after a message) when that fails.
-export async function indexFiles<T>(at: Place, sources: Source<T>[]): Promise<T[] | null> {
-  const st = await ensure(at, sources.map((s) => s.name));
+export async function indexFiles(at: Place, sources: Source[]): Promise<any[] | null> {
+  const st = await ensure(at, sources.map((s) => s.name), []);
   if (!st) return null;
   try {
     return await Promise.all(sources.map((s, i) => (st[i] ? load(at, s.name, st[i], s.as, s.make) : s.make(null))));
@@ -204,11 +205,11 @@ export async function indexFiles<T>(at: Place, sources: Source<T>[]): Promise<T[
 // The pick items of a large index file (base): read ready-made from the file the language
 // servers write next to it (ready: a JSON list of {label, description, detail}) when that one is
 // there and no older than base, else made here from base, in slices. null after a message.
-export async function largeItems(at: Place, base: string, ready: string, make: (data: unknown, pause: () => Promise<unknown>) => Promise<Item[]>): Promise<Item[] | null> {
+export async function largeItems(at: Place, base: string, ready: string, make: any): Promise<Item[] | null> {
   const st = await ensure(at, [base], [ready]);
   if (!st) return null;
   try {
-    if (st[1] && st[0] && st[1].mtime >= st[0].mtime - 60000) return await load(at, ready, st[1], "items", (data) => data as Item[]);
+    if (st[1] && st[0] && st[1].mtime >= st[0].mtime - 60000) return await load(at, ready, st[1], "items", (data) => data);
     return await load(at, base, st[0], "items", (data) => make(data, () => sleep(0)));
   } catch (e) {
     await window.fail(await unreadable(at, e));
