@@ -150,6 +150,28 @@ Workflows are read from every bundle's `Resources/config/oro/workflows.yml` and 
 - Not followed: `$.data` and `$attribute` paths, `@action` and `@condition` keys, `workflows.php`, translations,
   `form_options.attribute_fields`.
 
+### Menus (navigation.yml)
+
+Menus are read from every bundle's `Resources/config/oro/navigation.yml` (`navigation.menu_config.items` and `tree`,
+`titles`). An item is often defined in one bundle and placed in the tree of another; all files count.
+
+- In `tree`, an item key at any depth goes to its definitions under `items` in all files (nothing when the item is
+  not defined). A menu name directly under `tree` goes to every tree root of that name.
+- In `items`, Go to Definition on an item key lists its places: the tree placements and the definitions.
+- `route:` values and the keys of `titles` go to the route.
+- `extras.routes` entries: a full route name goes to the route. A pattern (`oro_user_role_*`, or a regex such as
+  `/^oro_user_\w+$/`) goes nowhere, but hover shows how many route names it matches and the first ten. Matching is
+  Oro's (`RoutePatternVoter`): `*` stands for `\w+` and the pattern is anchored; a regex starts with `/` and ends
+  with the only closing `/`.
+- `acl_resource_id` goes to the ACL, `template:` values to the template, as before.
+- In Twig, the menu name in `oro_menu_render('name')` and `oro_menu_get('name')` (also the first item of an array
+  argument) goes to the tree roots of that name; inside these functions it is always a menu, whatever else is
+  called the same. Elsewhere, menu and item names count only inside navigation.yml.
+- Hover shows an item's definitions with route and label key and the menus it is placed in, or a menu's tree roots.
+- Find References on a menu name lists the tree roots and the Twig render calls; on an item key, its placements and
+  definitions.
+- Not covered: PHP menu builders and providers, `uri`, `scope_type`, labels (translations), completion.
+
 ### Twig
 
 Mayoi highlights `.twig` files already. The plugin adds a language server for them, and Twig lookups in the other

@@ -1,0 +1,30 @@
+navigation:
+    menu_config:
+        templates:
+            horizontal:
+                template: '@AcmeShop/Shop/list.html.twig'
+        items:
+            user_list:
+                extras:
+                    routes:
+                        - '/^oro_user_(index|view)$/'
+            shop_list:
+                label: acme.shop.list
+                route: acme_shop_list
+                extras:
+                    routes:
+                        - acme_shop_list
+                        - acme_shop_*
+        tree:
+            application_menu:
+                children:
+                    shop_tab:
+                        children:
+                            shop_list: ~
+                            user_list: ~
+                            ghost_item: ~
+            shop_menu:
+                children:
+                    shop_list: ~
+    titles:
+        acme_shop_list: Shop

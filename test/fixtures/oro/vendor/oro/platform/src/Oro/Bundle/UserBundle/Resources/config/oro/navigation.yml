@@ -1,0 +1,18 @@
+navigation:
+    menu_config:
+        items:
+            user_list:
+                label: acme.user.list
+                route: oro_user_index
+                acl_resource_id: acme_acl_view
+                extras:
+                    routes: ['oro_user_*', oro_user_profile]
+        tree:
+            application_menu:
+                children:
+                    system_tab:
+                        children:
+                            user_list: ~
+    titles:
+        oro_user_profile: '%username% - Profile'
+        oro_unknown_route: Nothing

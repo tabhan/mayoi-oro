@@ -1,3 +1,9 @@
 oro_user_profile:
     path: /user/profile
     controller: Oro\Bundle\UserBundle\Controller\UserController::profileAction
+oro_user_index:
+    path: /user
+    controller: Oro\Bundle\UserBundle\Controller\UserController::indexAction
+oro_user_view:
+    path: /user/view/{id}
+    controller: Oro\Bundle\UserBundle\Controller\UserController::viewAction

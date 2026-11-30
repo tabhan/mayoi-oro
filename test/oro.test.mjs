@@ -260,6 +260,7 @@ const A = "src/Acme/AclBundle";
 const A_ACLS = A + "/Resources/config/oro/acls.yml";
 const A_GRIDS = A + "/Resources/config/oro/datagrids.yml";
 const A_OPS = A + "/Resources/config/oro/actions.yml";
+const N_USER = U + "/Resources/config/oro/navigation.yml";
 const A_NAV = A + "/Resources/config/oro/navigation.yml";
 const A_PH = A + "/Resources/config/oro/placeholders.yml";
 const A_CTRL = A + "/Controller/AclController.php";
@@ -280,7 +281,7 @@ test("acls: definitions come from acls.yml and #[Acl] attributes, an id may have
 });
 
 test("acls: keys that take an ACL id are indexed; permission arrays are not ACLs", () => {
-  assert.deepEqual(where("acl.ref", "acme_acl_view"), [A_GRIDS + ":3", A_PH + ":5", W_TRANS + ":8"].sort());
+  assert.deepEqual(where("acl.ref", "acme_acl_view"), [A_GRIDS + ":3", A_PH + ":5", W_TRANS + ":8", N_USER + ":7"].sort());
   assert.deepEqual(where("acl.ref", "acme_acl_both"), [A_PH + ":5"]);
   assert.deepEqual(where("acl.ref", "acme_acl_manage"), [A_OPS + ":7", A_PH + ":8"].sort());
   assert.deepEqual(where("acl.ref", "acme_acl_attr"), [A_CTRL + ":30", A_CTRL + ":33", A_NAV + ":6"].sort());
@@ -557,4 +558,125 @@ test("workflows: php strings (through Intelephense)", { skip: !installed }, asyn
     const refs = await refsOf(c, F_PHP, "'order_flow'", 5);
     for (const p of [F_TWIG + ":2", F_PHP + ":9", W_EXPRESS + ":2", W_ORDER + ":2"]) assert.ok(refs.includes(p), p + " in " + refs.join(" "));
   } finally { c.kill(); }
+});
+
+// ---- menus (navigation.yml) ----
+const N_SHOP = S + "/Resources/config/oro/navigation.yml";
+const N_TWIG = S + "/Resources/views/Shop/menu.html.twig";
+const N_ROUTES = U + "/Resources/config/oro/routing.yml";
+const nwhere = (kind, name) => index.platformDefs(kind, name).map((d) => d.file.replace(index.root + "/", "") + ":" + (d.line + 1)).sort();
+
+test("menus: items, menu roots and tree placements are indexed", () => {
+  assert.deepEqual(nwhere("nav.item", "user_list"), [N_SHOP + ":7", N_USER + ":4"].sort());
+  assert.deepEqual(nwhere("nav.place", "user_list"), [N_SHOP + ":24", N_USER + ":15"].sort());
+  assert.deepEqual(nwhere("nav.place", "shop_list"), [N_SHOP + ":23", N_SHOP + ":28"].sort());
+  assert.deepEqual(nwhere("nav.menu", "application_menu"), [N_SHOP + ":19", N_USER + ":11"].sort());
+  assert.deepEqual(nwhere("nav.menu", "shop_menu"), [N_SHOP + ":26"]);
+  const d = index.platformDefs("nav.item", "user_list").find((x) => x.file.includes("UserBundle"));
+  assert.equal(d.route, "oro_user_index");
+  assert.equal(d.label, "acme.user.list");
+  const p = index.platformDefs("nav.place", "user_list").find((x) => x.file.includes("UserBundle"));
+  assert.deepEqual([p.menu, p.parent], ["application_menu", "system_tab"]);
+  // Tree and items keys of one file are not mixed up.
+  assert.deepEqual(index.platformDefs("nav.item", "system_tab"), []);
+  assert.deepEqual(index.platformDefs("nav.menu", "user_list"), []);
+});
+
+test("menus: extras.routes follow Oro's RoutePatternVoter", () => {
+  const nav = require("../src/server/navigation.js");
+  const names = (p) => nav.matchingRoutes(index, p);
+  assert.deepEqual(names("oro_user_*"), ["oro_user_index", "oro_user_profile", "oro_user_view"]);
+  assert.deepEqual(names("/^oro_user_(index|view)$/"), ["oro_user_index", "oro_user_view"]);
+  assert.deepEqual(names("oro_user_profile"), ["oro_user_profile"]);
+  assert.deepEqual(names("oro_nope"), []);
+  // "*" is \w+: it needs at least one character, and the pattern is anchored.
+  assert.deepEqual(names("oro_user_profil*"), ["oro_user_profile"]);
+  assert.deepEqual(names("user_*"), []);
+});
+
+test("menus: Twig menu functions are usages; other strings are not", async () => {
+  const list = (await index.usages()).list.filter((u) => u.type === "nav.menu");
+  assert.deepEqual([...new Set(list.map((u) => u.id + ":" + (u.line + 1)))].sort(), ["application_menu:2", "application_menu:4", "shop_menu:1"]);
+});
+
+test("menus: yaml and twig servers", async () => {
+  const root = index.root;
+  const yaml = new Client(runServerResolver("tabhan-oro.yaml", root), root);
+  const twig = new Client(runServerResolver("tabhan-oro.twig", root), root);
+  try {
+    await Promise.all([yaml.initialize(), twig.initialize()]);
+    for (const f of [N_USER, N_SHOP]) yaml.open(f, "yaml");
+    twig.open(N_TWIG, "twig");
+    const def = async (c, rel, needle, off, n) => places(root, await c.request("textDocument/definition", c.at(rel, needle, off, n))).sort();
+    const hover = async (c, rel, needle, off, n) => (await c.request("textDocument/hover", c.at(rel, needle, off, n)))?.contents.value;
+    const ROUTE = (n) => N_ROUTES + ":" + n;
+
+    // 1. A tree item key, at any depth, goes to its definitions in every file.
+    const items = [N_SHOP + ":7", N_USER + ":4"].sort();
+    assert.deepEqual(await def(yaml, N_USER, "user_list: ~", 3), items);
+    assert.deepEqual(await def(yaml, N_SHOP, "shop_list: ~", 3, 0), [N_SHOP + ":11"]);
+    assert.deepEqual(await def(yaml, N_SHOP, "user_list: ~", 3), items);
+    // No item definition: nothing.
+    assert.deepEqual(await def(yaml, N_SHOP, "ghost_item: ~", 3), []);
+    // A menu name under tree goes to every root of that name.
+    assert.deepEqual(await def(yaml, N_USER, "application_menu:", 3), [N_SHOP + ":19", N_USER + ":11"].sort());
+    assert.deepEqual(await def(yaml, N_SHOP, "shop_menu:", 3), [N_SHOP + ":26"]);
+    // Keys that are no menu or item (children, system_tab) give nothing.
+    assert.deepEqual(await def(yaml, N_USER, "system_tab:", 3), []);
+
+    // 2. An item key in items lists its places: tree placements and definitions.
+    assert.deepEqual(await def(yaml, N_USER, "            user_list:", 14), [N_SHOP + ":24", N_SHOP + ":7", N_USER + ":15", N_USER + ":4"].sort());
+    assert.deepEqual(await def(yaml, N_SHOP, "            shop_list:", 14, 0), [N_SHOP + ":11", N_SHOP + ":23", N_SHOP + ":28"].sort());
+
+    // 3. route: goes to the route; an unknown route gives nothing.
+    assert.deepEqual(await def(yaml, N_USER, "route: oro_user_index", 10), [ROUTE(4)]);
+    assert.deepEqual(await def(yaml, N_SHOP, "route: acme_shop_list", 10), [S + "/Controller/ShopController.php:10"]);
+
+    // 4. titles: keys are route names.
+    assert.deepEqual(await def(yaml, N_USER, "oro_user_profile: '%", 4), [ROUTE(1)]);
+    assert.deepEqual(await def(yaml, N_USER, "oro_unknown_route:", 4), []);
+
+    // 5. extras.routes: plain names go to the route; patterns give nothing but hover lists the matches.
+    assert.deepEqual(await def(yaml, N_USER, "oro_user_profile]", 4), [ROUTE(1)]);
+    assert.deepEqual(await def(yaml, N_SHOP, "- acme_shop_list", 5), [S + "/Controller/ShopController.php:10"]);
+    assert.deepEqual(await def(yaml, N_USER, "'oro_user_*'", 4), []);
+    assert.deepEqual(await def(yaml, N_SHOP, "'/^oro_user_(index", 4), []);
+    let h = await hover(yaml, N_USER, "'oro_user_*'", 4);
+    assert.match(h, /3 matching routes/);
+    for (const n of ["oro_user_index", "oro_user_profile", "oro_user_view"]) assert.ok(h.includes("`" + n + "`"), h);
+    h = await hover(yaml, N_SHOP, "'/^oro_user_(index", 4);
+    assert.match(h, /2 matching routes/);
+    assert.ok(!h.includes("oro_user_profile"), h);
+    h = await hover(yaml, N_SHOP, "- acme_shop_*", 5);
+    assert.match(h, /1 matching route\b/);
+
+    // 6. acl_resource_id (acls.js) and 7. template: values keep working.
+    assert.deepEqual(await def(yaml, N_USER, "acl_resource_id: acme_acl_view", 22), [A + "/Resources/config/oro/acls.yml:2"]);
+    assert.deepEqual(await def(yaml, N_SHOP, "template: '@AcmeShop", 14), [S + "/Resources/views/Shop/list.html.twig:1"]);
+
+    // 8. Twig: the menu name goes to the roots; an unknown menu or another string gives nothing.
+    assert.deepEqual(await def(twig, N_TWIG, "'shop_menu'", 4, 0), [N_SHOP + ":26"]);
+    assert.deepEqual(await def(twig, N_TWIG, "'application_menu'", 4, 0), [N_SHOP + ":19", N_USER + ":11"].sort());
+    assert.deepEqual(await def(twig, N_TWIG, "'application_menu'", 4, 1), [N_SHOP + ":19", N_USER + ":11"].sort());
+    assert.deepEqual(await def(twig, N_TWIG, "'missing_menu'", 4), []);
+    assert.deepEqual(await def(twig, N_TWIG, "'shop_menu'", 4, 1), []);
+
+    // 9. Hover: definition places; an item also shows its route and label.
+    h = await hover(yaml, N_SHOP, "user_list: ~", 3);
+    assert.match(h, /\*\*menu item\*\* `user_list`/);
+    assert.ok(h.includes(N_USER + ":4") && h.includes(N_SHOP + ":7"), h);
+    assert.match(h, /route `oro_user_index`, label `acme.user.list`/);
+    assert.ok(h.includes("menu `application_menu` under `system_tab`") && h.includes("under `shop_tab`"), h);
+    h = await hover(yaml, N_USER, "application_menu:", 3);
+    assert.ok(h.includes("**menu** `application_menu`") && h.includes(N_USER + ":11") && h.includes(N_SHOP + ":19"), h);
+    assert.match(await hover(twig, N_TWIG, "'shop_menu'", 4, 0), /\*\*menu\*\* `shop_menu`/);
+    assert.ok(!await hover(yaml, N_SHOP, "ghost_item: ~", 3));
+
+    // 10. References: a menu lists Twig calls and roots; an item its placements and definitions.
+    const app = [N_SHOP + ":19", N_USER + ":11", N_TWIG + ":2", N_TWIG + ":4"].sort();
+    assert.deepEqual(await refsOf(yaml, N_USER, "application_menu:", 3), app);
+    assert.deepEqual(await refsOf(twig, N_TWIG, "'application_menu'", 4, 0), app);
+    assert.deepEqual(await refsOf(yaml, N_SHOP, "shop_menu:", 3), [N_SHOP + ":26", N_TWIG + ":1"].sort());
+    assert.deepEqual(await refsOf(yaml, N_SHOP, "user_list: ~", 3), [N_SHOP + ":24", N_SHOP + ":7", N_USER + ":15", N_USER + ":4"].sort());
+  } finally { yaml.kill(); twig.kill(); }
 });

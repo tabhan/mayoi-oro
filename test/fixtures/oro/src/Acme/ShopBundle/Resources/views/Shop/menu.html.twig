@@ -1,0 +1,5 @@
+{{ oro_menu_render('shop_menu', {class: 'x'}) }}
+{% set m = oro_menu_get('application_menu') %}
+{{ oro_menu_render('missing_menu') }}
+{{ oro_menu_render(['application_menu', 'shop_tab']) }}
+{{ 'shop_menu' }}
