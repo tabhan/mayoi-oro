@@ -1,0 +1,15 @@
+services:
+    acme_config.placeholder.filter:
+        class: Acme\ConfigBundle\Placeholder\Filter
+        arguments:
+            - 'acme_config.enabled'
+        calls:
+            - [addFeature, ['acme_feature']]
+        tags:
+            - { name: oro_featuretogle.feature, feature: acme_child_feature }
+            - { name: acme_config.limit, alias: limit }
+
+    acme_config.provider:
+        class: Acme\ConfigBundle\Provider\ConfigProvider
+        arguments:
+            - 'acme_config.placeholder.filter'

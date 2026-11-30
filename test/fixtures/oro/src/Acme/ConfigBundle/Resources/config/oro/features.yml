@@ -1,0 +1,26 @@
+features:
+    acme_feature:
+        label: acme.feature.label
+        toggle: acme_config.enabled
+        routes:
+            - acme_shop_list
+        operations: [acme_shop_clone]
+        workflows:
+            - order_flow
+        datagrids:
+            - acme-shop-grid
+        entities:
+            - Acme\ConfigBundle\Entity\Item
+        configuration:
+            - acme_other_group
+            - acme_config.limit
+        placeholder_items:
+            - acme_config_item
+        dashboard_widgets:
+            - acme_widget
+        processes:
+            - acme_process
+    acme_child_feature:
+        label: acme.child.label
+        dependencies:
+            - acme_feature

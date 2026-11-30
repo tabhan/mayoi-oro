@@ -1,0 +1,7 @@
+layout:
+    actions:
+        - '@add':
+            id: acme_config_block
+            blockType: block
+            options:
+                visible: '=data["system_config_provider"].getValue("acme_config.limit") && data["feature"].isFeatureEnabled("acme_child_feature")'

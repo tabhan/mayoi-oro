@@ -1,0 +1,6 @@
+Acme\ConfigBundle\Entity\Item:
+    alias: acme_item_WEBSITE_ID
+    fields:
+        -
+            name: sku
+            type: text

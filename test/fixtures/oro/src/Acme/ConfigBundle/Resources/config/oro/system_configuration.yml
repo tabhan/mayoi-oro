@@ -1,0 +1,30 @@
+system_configuration:
+    groups:
+        acme_group:
+            title: acme.config.group
+            configurator: '@acme_config.placeholder.filter::buildForm'
+        acme_other_group:
+            title: acme.config.other
+
+    fields:
+        acme_config.enabled:
+            data_type: boolean
+            type: Acme\ConfigBundle\Entity\Item
+        acme_config.limit:
+            data_type: integer
+
+    tree:
+        system_configuration:
+            platform:
+                children:
+                    acme_group:
+                        priority: 10
+                        children:
+                            acme_other_group:
+                                children:
+                                    - acme_config.enabled
+                                    - acme_config.limit
+
+    api_tree:
+        acme:
+            acme_config.enabled: ~

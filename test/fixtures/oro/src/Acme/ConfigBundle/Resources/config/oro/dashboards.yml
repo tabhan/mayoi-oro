@@ -1,0 +1,6 @@
+dashboards:
+    widgets:
+        acme_widget:
+            label: acme.widget
+            route: acme_shop_list
+            acl: acme_config_edit

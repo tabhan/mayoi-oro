@@ -1,0 +1,5 @@
+search:
+    Acme\ConfigBundle\Entity\Item:
+        alias: acme_item
+        route:
+            name: acme_shop_list

@@ -1,0 +1,5 @@
+acls:
+    acme_config_yaml_acl:
+        type: action
+        label: acme.config.acl
+        category: "acme_settings"
