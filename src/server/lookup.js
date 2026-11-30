@@ -1,0 +1,107 @@
+// Turns cursor targets into LSP locations and hover text.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { toUri } = require("./text");
+
+const loc = (file, p) => ({ uri: toUri(file), range: { start: { line: p.line, character: p.character },
+  end: { line: p.line, character: p.character + (p.length || 0) } } });
+
+function rel(index, f) {
+  const r = path.relative(index.root, f);
+  return r.startsWith("..") ? f : r;
+}
+
+function methodClass(index, t) {
+  return t.cls || (t.service ? index.classOf(t.service) : null);
+}
+
+// Locations for a target (empty when nothing is known).
+function definitions(index, t, file) {
+  if (!t) return [];
+  const out = [];
+  switch (t.kind) {
+    case "class": { const l = index.autoload.locate(t.name); if (l) out.push(loc(l.file, l)); break; }
+    case "service":
+      for (const d of index.service(t.id)) out.push(loc(d.file, d));
+      break;
+    case "maybeService": // a bare string: a service id, else a parameter name
+      for (const d of index.service(t.id)) out.push(loc(d.file, d));
+      if (!out.length) for (const d of index.param(t.id)) out.push(loc(d.file, d));
+      break;
+    case "serviceClass": {
+      const c = index.classOf(t.id);
+      const l = c && index.autoload.locate(c);
+      if (l) out.push(loc(l.file, l));
+      break;
+    }
+    case "parameter": for (const d of index.param(t.id)) out.push(loc(d.file, d)); break;
+    case "method": {
+      const c = methodClass(index, t);
+      const l = c && index.autoload.locateMethod(c, t.name);
+      if (l) out.push(loc(l.file, l));
+      break;
+    }
+    case "file": {
+      const p = index.resolvePath(file, t.path);
+      if (p && /[*{]/.test(t.path)) break;
+      try { if (p && fs.statSync(p).isFile()) out.push(loc(p, { line: 0, character: 0 })); } catch (e) { /* missing */ }
+      break;
+    }
+    case "declaration":
+      for (const d of index.classEntries(t.name)) out.push(loc(d.file, d));
+      break;
+  }
+  return out;
+}
+
+// Config references of a target: places that use a service or parameter.
+function references(index, t) {
+  if (!t) return [];
+  let id = t.id, map = index.serviceRefs;
+  if (t.kind === "parameter") map = index.paramRefs;
+  else if (t.kind === "declaration") {
+    const out = [];
+    for (const d of index.classEntries(t.name)) {
+      out.push(loc(d.file, d));
+      if (d.type === "service") for (const r of map.get(d.id) || []) out.push(loc(r.file, r));
+    }
+    return out;
+  } else if (!["service", "maybeService", "serviceClass"].includes(t.kind)) return [];
+  const defs = t.kind === "parameter" ? index.param(id) : index.service(id);
+  return defs.map((d) => loc(d.file, d)).concat((map.get(id) || []).map((r) => loc(r.file, r)));
+}
+
+function where(index, d) { return "`" + rel(index, d.file) + ":" + (d.line + 1) + "`"; }
+
+function hover(index, t) {
+  if (!t) return null;
+  const lines = [];
+  if (t.kind === "maybeService" && !index.service(t.id).length && index.param(t.id).length) t = { kind: "parameter", id: t.id };
+  if (t.kind === "service" || t.kind === "maybeService" || t.kind === "serviceClass") {
+    const defs = index.service(t.id);
+    if (!defs.length) return null;
+    const c = index.classOf(t.id);
+    lines.push("**service** `" + t.id + "`" + (c ? " → `" + c + "`" : ""));
+    for (const d of defs) lines.push("- " + (d.alias ? "alias of `" + d.alias + "` in " : "") + where(index, d));
+  } else if (t.kind === "parameter") {
+    const defs = index.param(t.id);
+    if (!defs.length) return null;
+    lines.push("**parameter** `" + t.id + "`");
+    for (const d of defs) lines.push("- " + where(index, d));
+  } else if (t.kind === "class") {
+    const f = index.autoload.file(t.name);
+    lines.push("**class** `" + t.name + "`" + (f ? " — `" + rel(index, f) + "`" : " (not found through Composer autoload)"));
+    for (const d of index.classes.get(t.name) || []) if (d.id !== t.name) lines.push("- service `" + d.id + "` in " + where(index, d));
+  } else if (t.kind === "declaration") {
+    const defs = index.classEntries(t.name);
+    if (!defs.length) return null;
+    lines.push("**Symfony services**");
+    for (const d of defs) {
+      lines.push("- " + (d.type === "prototype" ? "registered by `" + d.namespace + "` resource in " : "`" + d.id + "` in ") + where(index, d));
+    }
+  } else return null;
+  return lines.join("\n");
+}
+
+module.exports = { definitions, references, hover, loc };

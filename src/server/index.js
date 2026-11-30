@@ -1,0 +1,221 @@
+// The static index of service definitions, parameters and references.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { Autoload } = require("./composer");
+const { discover } = require("./discover");
+const yaml = require("./yaml");
+const xml = require("./xml");
+const phpconfig = require("./phpconfig");
+const php = require("./php");
+
+const MAX_SIZE = 2 * 1024 * 1024; // larger config files are not service files worth parsing
+
+function safe(p, text, log, file) {
+  try { return p(text); } catch (e) { log("cannot parse " + file + ": " + e.message); return null; }
+}
+
+function parserFor(file) {
+  if (/\.ya?ml$/.test(file)) return (t) => (/^\s*(services|parameters)\s*:/m.test(t) ? yaml.parse(t) : null);
+  if (/\.xml$/.test(file)) return (t) => (/<(service|parameter|prototype)\b/.test(t) ? xml.parse(t) : null);
+  if (/\.php$/.test(file)) return (t) => (phpconfig.isConfig(t) ? phpconfig.parse(t) : null);
+  return null;
+}
+
+class Index {
+  constructor(root, log) {
+    this.root = root;
+    this.log = log || (() => {});
+    this.files = new Map(); // file -> {mtime, size, defs, refs}
+    this.open = new Map(); // file -> text of documents open in this server
+    this.dirs = new Map(); // config dir -> mtime
+    this.ready = null;
+    this.checked = 0;
+    this.autoload = null;
+    this.bundles = [];
+  }
+
+  build() {
+    if (!this.ready) this.ready = this._build();
+    return this.ready;
+  }
+
+  async _build() {
+    const t = Date.now();
+    this.autoload = new Autoload(this.root);
+    const d = await discover(this.root, this.autoload);
+    this.bundles = d.bundles;
+    for (const dir of d.configDirs) this.dirs.set(dir, this._mtime(dir));
+    await this._load(d.files);
+    this._rebuild();
+    this.checked = Date.now();
+    this.log("indexed " + this.files.size + " config files, " + this.services.size + " services, " + this.bundles.length
+      + " bundles in " + (Date.now() - t) + " ms");
+  }
+
+  _mtime(p) { try { return fs.statSync(p).mtimeMs; } catch (e) { return -1; } }
+
+  async _load(files) {
+    let n = 0;
+    for (const f of files) {
+      await this._parseFile(f);
+      if (++n % 200 === 0) await new Promise((r) => setImmediate(r)); // keep answering requests
+    }
+  }
+
+  async _parseFile(file) {
+    const p = parserFor(file);
+    if (!p) return;
+    let st, text;
+    try { st = await fs.promises.stat(file); text = await fs.promises.readFile(file, "utf8"); } catch (e) { this.files.delete(file); return; }
+    if (st.size > MAX_SIZE && !this.open.has(file)) { this.files.set(file, { mtime: st.mtimeMs, size: st.size, defs: [], refs: [] }); return; }
+    const r = safe(p, this.open.has(file) ? this.open.get(file) : text, this.log, file);
+    this.files.set(file, { mtime: st.mtimeMs, size: st.size, defs: r ? r.defs : [], refs: r ? r.refs : [] });
+  }
+
+  // Text of an open document replaces the file's.
+  setOpen(file, text) {
+    const p = parserFor(file);
+    if (text === null) this.open.delete(file); else this.open.set(file, text);
+    if (!p || !this.ready) return;
+    if (text === null) {
+      this.files.delete(file);
+      this._parseFile(file).then(() => this._rebuild(), (e) => this.log(String(e)));
+      return;
+    }
+    const inConfig = this.files.has(file) || this.dirs.has(path.dirname(file));
+    if (!inConfig || text.length > MAX_SIZE) return;
+    const r = safe(p, text, this.log, file);
+    this.files.set(file, { mtime: -1, size: -1, defs: r ? r.defs : [], refs: r ? r.refs : [] });
+    this._rebuild();
+  }
+
+  // Rereads changed files and new files of config dirs, at most every 3 s.
+  async refresh(force) {
+    await this.build();
+    if (!force && Date.now() - this.checked < 3000) return;
+    this.checked = Date.now();
+    let changed = false;
+    if (this.autoload.stale()) { this.autoload = new Autoload(this.root); changed = true; }
+    for (const [dir, mt] of this.dirs) {
+      const now = this._mtime(dir);
+      if (now === mt) continue;
+      this.dirs.set(dir, now);
+      for (const e of await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+        const f = path.join(dir, e.name);
+        if (e.isDirectory() && !this.dirs.has(f)) {
+          const found = [], sub = [];
+          await discoverDir(f, found, sub);
+          for (const s of sub) this.dirs.set(s, this._mtime(s));
+          for (const x of found) await this._parseFile(x);
+          changed = true;
+        } else if (e.isFile() && !this.files.has(f) && parserFor(f)) { await this._parseFile(f); changed = true; }
+      }
+    }
+    for (const [f, info] of this.files) {
+      if (this.open.has(f)) continue;
+      const st = await fs.promises.stat(f).catch(() => null);
+      if (!st) { this.files.delete(f); changed = true; } else if (st.mtimeMs !== info.mtime || st.size !== info.size) {
+        await this._parseFile(f); changed = true;
+      }
+    }
+    if (changed) this._rebuild();
+  }
+
+  _rebuild() {
+    this.services = new Map();
+    this.params = new Map();
+    this.classes = new Map();
+    this.prototypes = [];
+    this.serviceRefs = new Map();
+    this.paramRefs = new Map();
+    const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+    for (const [file, info] of this.files) {
+      for (const d of info.defs) {
+        const e = Object.assign({ file }, d);
+        if (d.type === "service") {
+          push(this.services, d.id, e);
+          if (d.class) push(this.classes, d.class, e);
+          else if (d.alias && php.isClassName(d.id)) push(this.classes, php.normalize(d.id), e); // autowiring alias
+        } else if (d.type === "parameter") push(this.params, d.id, e);
+        else if (d.type === "prototype") this.prototypes.push(e);
+      }
+      for (const r of info.refs) push(r.type === "service" ? this.serviceRefs : this.paramRefs, r.id, Object.assign({ file }, r));
+    }
+  }
+
+  // Definitions of a service id (Symfony ids are case sensitive).
+  service(id) { return this.services.get(id) || []; }
+  param(id) { return this.params.get(id) || []; }
+
+  // The class of a service, following aliases and parents.
+  classOf(id, depth) {
+    depth = depth || 0;
+    if (depth > 10) return null;
+    for (const d of this.service(id).slice().reverse()) {
+      if (d.class) return d.class;
+      if (d.alias) return this.classOf(d.alias, depth + 1);
+      if (d.parent) { const c = this.classOf(d.parent, depth + 1); if (c) return c; }
+    }
+    return php.isClassName(id) ? php.normalize(id) : null;
+  }
+
+  // Whether file is excluded by a prototype's exclude patterns.
+  _excluded(p, file) {
+    for (const pattern of p.exclude || []) {
+      for (const alt of expandBraces(pattern)) {
+        const abs = this.resolvePath(p.file, alt);
+        if (!abs) continue;
+        const re = globRe(abs);
+        if (re.test(file) || re.test(path.dirname(file)) || file.startsWith(abs.replace(/\/$/, "") + path.sep)) return true;
+      }
+    }
+    return false;
+  }
+
+  // Config entries of a class: explicit services, then prototypes covering its file.
+  classEntries(cls) {
+    cls = php.normalize(cls);
+    const out = (this.classes.get(cls) || []).slice();
+    const file = this.autoload.file(cls);
+    for (const p of this.prototypes) {
+      if (!cls.startsWith(p.namespace)) continue;
+      const res = p.resource.replace(/^@\w+Bundle/, (b) => (this.bundleDir(b.slice(1)) || b));
+      const dir = path.resolve(path.dirname(p.file), res.replace(/[*{].*$/, ""));
+      if (!file || ((file.startsWith(dir.replace(/\/$/, "") + path.sep) || file === dir) && !this._excluded(p, file))) out.push(p);
+    }
+    return out;
+  }
+
+  bundleDir(name) {
+    const b = this.bundles.find((x) => x.name === name);
+    return b ? b.dir : null;
+  }
+
+  // Resolves a resource or import path written in file.
+  resolvePath(file, p) {
+    const m = /^@(\w+Bundle)(\/.*)?$/.exec(p);
+    if (m) { const d = this.bundleDir(m[1]); return d ? path.join(d, m[2] || "") : null; }
+    return path.resolve(path.dirname(file), p);
+  }
+}
+
+// "a/{b,c}/d" -> ["a/b/d", "a/c/d"]
+function expandBraces(s) {
+  const m = /\{([^{}]*)\}/.exec(s);
+  if (!m) return [s];
+  return m[1].split(",").flatMap((x) => expandBraces(s.slice(0, m.index) + x + s.slice(m.index + m[0].length)));
+}
+
+// A glob path (* within a name, ** across folders) as an anchored RegExp for a path or its prefix.
+function globRe(g) {
+  const src = g.replace(/[.+^$()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\u0000/g, ".*");
+  return new RegExp("^" + src + "(/.*)?$");
+}
+
+async function discoverDir(dir, files, dirs) {
+  const { configFiles } = require("./discover");
+  await configFiles(dir, files, 6, dirs);
+}
+
+module.exports = { Index, expandBraces, globRe };

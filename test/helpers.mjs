@@ -7,9 +7,9 @@ import { readFileSync } from "node:fs";
 export const repo = new URL("..", import.meta.url).pathname;
 
 // A copy of the fixture project as a Git repository with its .gitignore.
-export function fixtureRepo({ git = true } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-php-"));
-  cpSync(join(repo, "test/fixtures/project"), dir, { recursive: true });
+export function fixtureRepo({ git = true, name = "project" } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "tabhan-symfony-"));
+  cpSync(join(repo, "test/fixtures", name), dir, { recursive: true });
   renameSync(join(dir, "gitignore.txt"), join(dir, ".gitignore"));
   if (git) {
     execFileSync("git", ["init", "-q"], { cwd: dir });
@@ -18,14 +18,22 @@ export function fixtureRepo({ git = true } = {}) {
   return dir;
 }
 
-// Runs the resolver exactly as Mayoi does: node -e <script from plugin.json>.
+// Runs tabhan-php's resolver (src/resolve.js) as the upstream tests expect.
 export function runResolver(root, settings = {}, env = process.env) {
-  const r = manifestResolve();
+  const script = readFileSync(join(repo, "src/resolve.js"), "utf8");
+  const out = spawnSync("sh", ["-c", readFileSync(join(repo, "src/launch.sh"), "utf8"), "tabhan-php", script], { input: JSON.stringify({ root, settings }), encoding: "utf8", env });
+  if (out.status !== 0) throw new Error("resolver failed: " + out.stderr);
+  return JSON.parse(out.stdout);
+}
+
+// Runs a server's resolver exactly as Mayoi does: sh -c <launch.sh> ... from plugin.json.
+export function runServerResolver(id, root, settings = {}, env = process.env) {
+  const r = manifestResolve(id);
   const out = spawnSync(r.command, r.args, { input: JSON.stringify({ root, settings }), encoding: "utf8", env });
   if (out.status !== 0) throw new Error("resolver failed: " + out.stderr);
   return JSON.parse(out.stdout);
 }
 
-export function manifestResolve() {
-  return JSON.parse(readFileSync(join(repo, "plugin.json"), "utf8")).contributes.languageServers[0].resolve;
+export function manifestResolve(id = "tabhan-symfony.php") {
+  return JSON.parse(readFileSync(join(repo, "plugin.json"), "utf8")).contributes.languageServers.find((s) => s.id === id).resolve;
 }

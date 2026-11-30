@@ -11,14 +11,21 @@ test("plugin.json embeds the current src/resolve.js (run node scripts/build.mjs)
   assert.equal(readFileSync(join(repo, "plugin.json"), "utf8"), build());
 });
 
-test("manifest declares the PHP server with resolve and install hint", () => {
-  assert.equal(manifest.name, "tabhan-php");
-  const [s] = manifest.contributes.languageServers;
-  assert.deepEqual(s.languages, ["php"]);
-  assert.equal(s.command, undefined, "command and resolve are exclusive");
-  assert.equal(s.resolve.command, "sh");
-  assert.equal(s.install, "npm install -g intelephense");
-  for (const a of s.resolve.args) assert.ok(!a.includes("${"), "Mayoi would substitute ${...}");
+test("manifest declares the php, yaml and xml servers with resolve", () => {
+  assert.equal(manifest.name, "tabhan-symfony");
+  const servers = manifest.contributes.languageServers;
+  assert.deepEqual(servers.map((s) => [s.id, s.languages]),
+    [["tabhan-symfony.php", ["php"]], ["tabhan-symfony.yaml", ["yaml"]], ["tabhan-symfony.xml", ["xml"]]]);
+  assert.equal(servers[0].install, "npm install -g intelephense");
+  for (const s of servers) {
+    assert.ok(s.id.startsWith("tabhan-symfony."));
+    assert.equal(s.command, undefined, "command and resolve are exclusive");
+    assert.equal(s.resolve.command, "sh");
+    assert.equal(s.resolve.args.at(-1), s.id.split(".").pop(), "mode argument");
+    for (const a of s.resolve.args) assert.ok(!a.includes("${"), "Mayoi would substitute ${...}");
+    // An SSH folder runs it as one remote command line: stay well under Linux's 128 KiB argument limit.
+    assert.ok(s.resolve.args.join(" ").length < 90000, "resolver too large");
+  }
 });
 
 test("settings have valid types and defaults", () => {

@@ -1,0 +1,160 @@
+// Symfony service navigation: parsers, index, and the yaml/xml servers driven
+// through the real resolver from plugin.json.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+import { fixtureRepo, runServerResolver } from "./helpers.mjs";
+import { Client, places } from "./client.mjs";
+
+const require = createRequire(import.meta.url);
+const { Index } = require("../src/server/index.js");
+
+let root, yaml, xml, index;
+
+before(async () => {
+  root = fixtureRepo({ name: "symfony" });
+  index = new Index(root);
+  await index.build();
+  yaml = new Client(runServerResolver("tabhan-symfony.yaml", root), root);
+  xml = new Client(runServerResolver("tabhan-symfony.xml", root), root);
+  await Promise.all([yaml.initialize(), xml.initialize()]);
+  yaml.open("config/services.yaml", "yaml");
+  yaml.open("config/packages/extra.yaml", "yaml");
+  xml.open("vendor/acme/demo-bundle/src/Resources/config/services.xml", "xml");
+});
+
+after(() => { yaml?.kill(); xml?.kill(); });
+
+const SVC = "config/services.yaml";
+const XML = "vendor/acme/demo-bundle/src/Resources/config/services.xml";
+const def = async (c, rel, needle, off, n) => places(root, await c.request("textDocument/definition", c.at(rel, needle, off, n)));
+
+test("resolver writes the server into the storage folder and excludes it from Git", () => {
+  const r = runServerResolver("tabhan-symfony.yaml", root);
+  assert.equal(r.args[1], "yaml");
+  assert.ok(r.args[0].startsWith(join(root, ".mayoi/tabhan-symfony/server-")));
+  assert.equal(readdirSync(join(root, ".mayoi/tabhan-symfony")).filter((f) => f.startsWith("server-")).length, 1);
+  assert.ok(readFileSync(join(root, ".git/info/exclude"), "utf8").includes("/.mayoi/tabhan-symfony/"));
+});
+
+test("index finds bundles from src/, vendor and config/bundles.php", () => {
+  assert.deepEqual(index.bundles.map((b) => b.name), ["AcmeDemoBundle"]);
+  assert.equal(index.classOf("acme.mailer"), "Acme\\DemoBundle\\Mailer\\Mailer");
+  assert.equal(index.classOf("app.newsletter_alias"), "App\\Service\\Newsletter");
+  assert.equal(index.classOf("app.extra"), "Acme\\DemoBundle\\Mailer\\Mailer");
+  assert.equal(index.classOf("acme.transport"), "stdClass");
+});
+
+test("yaml: class name opens the PHP class", async () => {
+  assert.deepEqual(await def(yaml, SVC, "App\\Service\\Newsletter", 5), ["src/Service/Newsletter.php:5"]);
+});
+
+test("yaml: @service opens its definition in another format", async () => {
+  assert.deepEqual(await def(yaml, SVC, "@acme.mailer", 3), [XML + ":7"]);
+});
+
+test("yaml: alias, parent and service id key", async () => {
+  assert.deepEqual(await def(yaml, SVC, "'@app.newsletter'", 4), ["config/services.yaml:15"]);
+  assert.deepEqual(await def(yaml, "config/packages/extra.yaml", "acme.mailer", 2), [XML + ":7"]);
+  // The id key of a service goes to its class.
+  assert.deepEqual(await def(yaml, SVC, "app.newsletter:", 2), ["src/Service/Newsletter.php:5"]);
+});
+
+test("yaml: %parameter%, method in calls and factory, import resource", async () => {
+  assert.deepEqual(await def(yaml, SVC, "%app.sender%", 3), ["config/services.yaml:5"]);
+  assert.deepEqual(await def(yaml, SVC, "setLogger", 2), ["src/Service/Newsletter.php:7"]);
+  assert.deepEqual(await def(yaml, SVC, "'create'", 2), ["src/Service/Newsletter.php:11"]);
+  assert.deepEqual(await def(yaml, SVC, "packages/extra.yaml", 2), ["config/packages/extra.yaml:1"]);
+});
+
+test("yaml: unknown names give nothing", async () => {
+  assert.deepEqual(await def(yaml, SVC, "autowire", 2), []);
+  assert.deepEqual(await def(yaml, SVC, "@?logger", 4), []);
+});
+
+test("yaml: hover and references of a service", async () => {
+  const h = await yaml.request("textDocument/hover", yaml.at(SVC, "@acme.mailer", 3));
+  assert.match(h.contents.value, /acme\.mailer.*Acme\\DemoBundle\\Mailer\\Mailer/);
+  const refs = places(root, await yaml.request("textDocument/references", yaml.at(SVC, "@acme.mailer", 3)));
+  assert.deepEqual(refs.sort(), [XML + ":7", XML + ":13", "config/packages/extra.yaml:4", "config/services.yaml:17"].sort());
+});
+
+test("yaml: edits in an open document are used before saving", async () => {
+  const rel = "config/packages/extra.yaml";
+  const text = readFileSync(join(root, rel), "utf8") + "    app.fresh:\n        class: App\\Service\\Newsletter\n";
+  yaml.send({ method: "textDocument/didChange", params: { textDocument: { uri: yaml.uri(rel), version: 2 }, contentChanges: [{ text }] } });
+  writeFileSync(join(root, "config/packages/uses.yaml"), "services:\n    x:\n        parent: app.fresh\n");
+  const fresh = await yaml.request("textDocument/definition", { textDocument: { uri: yaml.uri(rel) }, position: { line: 4, character: 8 } });
+  assert.deepEqual(places(root, fresh), ["src/Service/Newsletter.php:5"]);
+});
+
+test("xml: class, service reference, alias and call method", async () => {
+  assert.deepEqual(await def(xml, XML, 'class="Acme', 8), ["vendor/acme/demo-bundle/src/Mailer/Mailer.php:5"]);
+  assert.deepEqual(await def(xml, XML, 'id="acme.transport"', 5), ["vendor/acme/demo-bundle/src/Resources/config/transport.php:7"]);
+  assert.deepEqual(await def(xml, XML, 'alias="acme.mailer"', 8), [XML + ":7"]);
+  assert.deepEqual(await def(xml, XML, "setTransport", 2), ["vendor/acme/demo-bundle/src/Mailer/Mailer.php:7"]);
+});
+
+test("xml: a service id goes to its class; a class-named id to the class", async () => {
+  assert.deepEqual(await def(xml, XML, 'id="acme.mailer"', 5), ["vendor/acme/demo-bundle/src/Mailer/Mailer.php:5"]);
+  assert.deepEqual(await def(xml, XML, 'id="Acme', 6), ["vendor/acme/demo-bundle/src/Mailer/Mailer.php:5"]);
+});
+
+test("php config: definitions, aliases and references are indexed", () => {
+  const t = index.service("acme.transport_alias")[0];
+  assert.equal(t.alias, "acme.transport");
+  assert.ok(index.serviceRefs.get("logger").some((r) => r.file.endsWith("transport.php")));
+  assert.ok(index.paramRefs.get("acme.mailer.class").length === 1);
+});
+
+test("class declaration entries: explicit services and resource prototypes", () => {
+  const e = index.classEntries("App\\Service\\Newsletter").map((d) => d.type + ":" + d.id);
+  assert.deepEqual(e.sort(), ["prototype:App\\", "service:app.factory_made", "service:app.newsletter"].sort());
+  const m = index.classEntries("Acme\\DemoBundle\\Mailer\\Mailer").map((d) => d.id);
+  assert.deepEqual(m.sort(), ["Acme\\DemoBundle\\Mailer\\Mailer", "acme.mailer", "app.extra"].sort());
+  assert.ok(existsSync(join(root, "src/Service/Newsletter.php")));
+});
+
+test("resolver finds node through nvm when the editor's PATH lacks it", () => {
+  const r = runServerResolver("tabhan-symfony.xml", root, {}, { HOME: process.env.HOME, PATH: "/usr/bin:/bin" });
+  assert.match(r.command, /node$/);
+  assert.deepEqual(r.args.slice(1), ["xml", root]);
+});
+
+test("resource excludes keep a class out of the prototype", () => {
+  assert.deepEqual(index.classEntries("App\\Entity\\User"), []);
+  const { globRe, expandBraces } = require("../src/server/index.js");
+  assert.deepEqual(expandBraces("../src/{Entity,Kernel.php}"), ["../src/Entity", "../src/Kernel.php"]);
+  assert.ok(globRe("/a/src/*/Dto").test("/a/src/X/Dto/Y.php"));
+});
+
+test("parameter references come from YAML, XML and PHP", () => {
+  assert.ok(index.paramRefs.get("app.sender").some((r) => r.file.endsWith("services.yaml")));
+});
+
+test("broken input does not break the index", async () => {
+  const { parse } = require("../src/server/xml.js");
+  assert.doesNotThrow(() => parse('<container><services><service id="a&#99999999999;" class="X"/></services></container>'));
+  const dir = join(root, "config/packages/deep");
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "new.yaml"), "services:\n    app.deep:\n        class: App\\Service\\Newsletter\n");
+  await index.refresh(true);
+  assert.equal(index.classOf("app.deep"), "App\\Service\\Newsletter", "new file in a new nested folder");
+});
+
+test("a class missing at first is found once it exists", async () => {
+  assert.equal(index.autoload.file("App\\Service\\Later"), null);
+  writeFileSync(join(root, "src/Service/Later.php"), "<?php\nnamespace App\\Service;\nclass Later {}\n");
+  assert.ok(index.autoload.file("App\\Service\\Later"));
+});
+
+test("php: strings in indented attributes and after escaped quotes", () => {
+  const { phpTarget } = require("../src/server/cursor.js");
+  const line = "    #[Autowire(service: 'app.newsletter')]";
+  assert.deepEqual(phpTarget(line, { line: 0, character: line.indexOf("app.") + 2 }), { kind: "maybeService", id: "app.newsletter" });
+  const l2 = "$a = 'it\\'s'; $b = 'app.newsletter';";
+  assert.deepEqual(phpTarget(l2, { line: 0, character: l2.indexOf("app.") + 2 }), { kind: "maybeService", id: "app.newsletter" });
+});

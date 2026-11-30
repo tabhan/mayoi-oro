@@ -1,42 +1,108 @@
-# tabhan-php
+# tabhan-symfony
 
-A [Mayoi](https://github.com/sorrycc/Mayoi) plugin that adds PHP language support using the
-[Intelephense](https://intelephense.com) language server (free tier).
+A [Mayoi](https://github.com/sorrycc/Mayoi) plugin for Symfony projects. It brings PHP language support through the
+[Intelephense](https://intelephense.com) language server (free tier) and adds navigation between Symfony service
+configuration (YAML, XML and PHP) and PHP classes.
 
-You get Go to Definition (F12 or Ctrl/⌘-click on a class name, `use` statement, type, method or PHPDoc type),
-hover, references, diagnostics, document and workspace symbols, formatting and
-signature help. It works in local folders and in SSH folders.
+It includes everything of [tabhan-php](https://github.com/tabhan/mayoi-php), from which it is forked: install
+**this plugin alone, not together with tabhan-php**. Mayoi runs one language server per language, and both plugins
+bring one for PHP.
+
+## Features
+
+### PHP (Intelephense)
+
+Go to Definition (F12 or Ctrl/⌘-click on a class name, `use` statement, type, method or PHPDoc type), hover,
+references, diagnostics, document and workspace symbols, formatting and signature help. It works in local folders
+and in SSH folders.
 
 Completion is not supported: in Mayoi 0.23.x, **Complete Word** does not show Intelephense's completions in this
 setup, and Mayoi drops the `use` statements completions carry. It may start working with a later Mayoi.
+
+### Symfony services
+
+In service config files (`.yaml`/`.yml`, `.xml` and PHP `ContainerConfigurator` files), **Go to Definition**
+(F12 or Ctrl/⌘-click) works on:
+
+| Under the cursor | Goes to |
+| --- | --- |
+| A class name (`class: App\Foo`, a class-named service id, `class="..."`, `Foo::class`) | The PHP class |
+| A service reference (`'@app.mailer'`, `!service`, `alias`, `parent`, `decorates`, `<argument type="service" id>`, `service('...')`) | Where that service is defined, in any of the three formats; several definitions (overrides) are listed |
+| A service id being defined (`app.mailer:`, `<service id="app.mailer">`) | The class of that service, following aliases and parents |
+| `%parameter%`, `param('...')` | Where the parameter is defined |
+| A method in `calls`, `factory` or `<call method>` | The method in the service's class or its parents |
+| `imports` / `resource` file paths, including `@SomeBundle/...` | The file |
+
+**Hover** shows a service's class and where it is defined; **Find References** on a service or parameter lists where
+it is defined and every config file that uses it.
+
+In PHP files:
+
+- **Go to Definition** on the name of a class declaration (`class Mailer`) lists the config entries of that class:
+  services with that class, class-named aliases, and the `resource:` (prototype) entry that registers it
+  automatically. Hover on that name adds the list to Intelephense's hover, and Find References adds them to
+  Intelephense's references.
+- **Go to Definition** on a string that is a known service id or parameter name (`$container->get('app.mailer')`,
+  `getParameter('app.locale')`, `service('app.mailer')` in PHP config) opens its definition. Everything else goes to
+  Intelephense as before.
+
+#### How services are found
+
+Everything is read statically from the files; `bin/console` is never run, so it works without a working PHP
+environment, database or cache, and on SSH hosts.
+
+- Classes are found through Composer's generated `vendor/composer/autoload_psr4.php` and `autoload_classmap.php`
+  (and the project's `composer.json` `autoload`).
+- Bundles are the `*Bundle.php` files under `src/` and the vendor directory, and those in `config/bundles.php`.
+- Config files are those under each bundle's `Resources/config/` and `config/` folders and the project's `config/`
+  (and `app/config/`).
+
+The index is built when a server starts (about a second for a large project with 300 bundles and 3,500 config
+files) and follows changes: open documents as you type, other files when they change on disk.
+
+Limitations of a static index:
+
+- Services that bundles create in PHP code (extensions and compiler passes), such as `doctrine.orm.entity_manager`
+  or cache pools, are not known. Neither are services from attributes (`#[AsAlias]`, `#[Autoconfigure]`) or
+  `_instanceof`.
+- `when@env` blocks and every `config_*.yml` are all indexed: a service defined for several environments lists
+  every definition.
+- PHP files only get Symfony lookups on a class declaration name and in string literals; elsewhere Intelephense
+  answers alone. There is no inline "defined in" marker above classes.
+
+The yaml and xml language servers of this plugin take every YAML and XML file of the folder. Another plugin that
+brings a YAML or XML language server cannot run alongside them.
 
 ## Prerequisites
 
 Mayoi 0.23.0 or later. The PHP file icon needs a Mayoi release after 0.23.6; older versions ignore it.
 
-Install these on **every machine where you open PHP folders**: your own machine, and each SSH host you open
-folders on. Intelephense runs where the files are.
+Install these on **every machine where you open Symfony folders**: your own machine, and each SSH host you open
+folders on. The servers run where the files are.
 
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
 - Intelephense: `npm install -g intelephense`
 
-If Intelephense is missing, Mayoi shows `npm install -g intelephense` when you open a PHP file.
+If Intelephense is missing, Mayoi shows `npm install -g intelephense` when you open a PHP file. The YAML and XML
+features need only Node.js.
 
 ## Install
 
+If tabhan-php is installed, remove it first (`mayoi plugin remove tabhan-php`), then:
+
 ```sh
-mayoi plugin install tabhan/mayoi-php
+mayoi plugin install tabhan/mayoi-symfony
 ```
 
-Installed this way, `mayoi plugin update tabhan-php` brings the latest release: the `main` branch only ever holds
+Installed this way, `mayoi plugin update tabhan-symfony` brings the latest release: the `main` branch only ever holds
 released versions. Other choices:
 
-- `mayoi plugin install tabhan/mayoi-php@v1.0.0` stays on that release; `update` does not move it.
-- `mayoi plugin install tabhan/mayoi-php@develop` follows the development branch, which may be unstable.
+- `mayoi plugin install tabhan/mayoi-symfony@v1.0.0` stays on that release; `update` does not move it.
+- `mayoi plugin install tabhan/mayoi-symfony@develop` follows the development branch, which may be unstable.
 
 ## Settings
 
-Set these under `plugins.tabhan-php` in settings.json, or on the Plugins page of the settings window.
+Set these under `plugins.tabhan-symfony` in settings.json, or on the Plugins page of the settings window.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -47,7 +113,7 @@ Set these under `plugins.tabhan-php` in settings.json, or on the Plugins page of
 | `phpVersion` | empty | PHP version to check against, such as `8.3.0`. Empty uses Intelephense's default |
 | `useGitignore` | `true` | Skip what Git ignores (`.gitignore` files, `.git/info/exclude`, global excludes), except the Composer vendor directory |
 | `excludes` | `[]` | More glob patterns to skip, such as `**/var/**` |
-| `storagePath` | `.mayoi/tabhan-php` | Where the index cache goes, relative to the project or absolute |
+| `storagePath` | `.mayoi/tabhan-symfony` | Where the index cache and the servers' script go, relative to the project or absolute |
 | `autoExcludeCache` | `true` | Add the cache folder to `.git/info/exclude`, so Git ignores it |
 | `maxMemory` | `0` | Node heap limit for Intelephense, in MB. `0` keeps Node's default |
 
@@ -70,7 +136,7 @@ Material Icon Theme) you get that theme's PHP icon instead.
 ## How indexing works
 
 The first time you open a project, Intelephense parses every PHP file that is not excluded and writes an index
-to `.mayoi/tabhan-php/` in the project. Until that finishes, features that work within the current file are
+to `.mayoi/tabhan-symfony/` in the project. Until that finishes, features that work within the current file are
 available, but cross-file features are incomplete. Later starts read the cache and only parse the files that
 changed. Mayoi tells the server when files change while you edit.
 
@@ -80,7 +146,7 @@ To see when indexing has finished, open **Plugins → Show Plugin Log** and look
 Measured on a large real-world project (about 1 GB `vendor/`, Linux): the first index took about 1 min 45 s, with a
 peak of about 3 GB of memory for the Intelephense process and a 160 MB cache. Later starts are ready in about 10 s.
 
-To force a full reindex, delete `.mayoi/tabhan-php` in the project (on the SSH host for a remote folder), then
+To force a full reindex, delete `.mayoi/tabhan-symfony` in the project (on the SSH host for a remote folder), then
 restart the server from **Plugins → Show Language Servers**. Restarting alone is enough after you change
 `.gitignore` or the exclude settings.
 
@@ -92,10 +158,15 @@ actions need an Intelephense licence. Set `licenceKey` and Mayoi offers them whe
 ## Development
 
 ```sh
-npm test                 # manifest, resolver and Intelephense smoke tests (needs intelephense)
-node scripts/build.mjs   # embed src/resolve.js into plugin.json after editing it
+npm test                 # manifest, resolver, Symfony servers and Intelephense smoke tests (needs intelephense)
+node scripts/build.mjs   # rebuild plugin.json after editing anything under src/
 mayoi plugin dev         # load the plugin from this folder; it reloads on save
 ```
 
-`src/resolve.js` is the language-server resolver. Mayoi runs it as `node -e` on the machine where the folder is,
-so it also runs on SSH hosts. Plugin errors are under **Plugins → Show Plugin Log**.
+Mayoi runs each server's resolver as `node -e` on the machine where the folder is, so it also runs on SSH hosts.
+The resolver is tabhan-php's `src/resolve.js`, the bundled `src/server/` (compressed) and `src/symfony.js`. It writes
+the server script to the storage folder and starts it: `php` as a proxy in front of Intelephense, `yaml` and `xml`
+as their own servers.
+
+Changes of tabhan-php are merged from its repository: `git fetch upstream && git merge upstream/develop`, then
+`node scripts/build.mjs`. Plugin errors are under **Plugins → Show Plugin Log**.
