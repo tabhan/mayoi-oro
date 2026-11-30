@@ -65,6 +65,8 @@ test("php: #[Template] and @Template without a name open the template guessed fr
   assert.deepEqual(php(CART, "'shop/cart/list.html.twig'", 3).t, { kind: "template", name: "shop/cart/list.html.twig" });
   assert.equal(php(CART, "#[Template('shop", 3).t, null, "the attribute's name with a template given");
   assert.equal(php(CART, "Attribute\\Template;", 11).t, null, "the use statement");
+  const doc = "<?php\nclass A {\n    /**\n     * @param Template $t\n     */\n    public function b() {}\n}";
+  assert.equal(phpTarget(doc, { line: 3, character: 16 }), null, "a type in another docblock tag");
 });
 
 test("php: '@Bundle/Resources/...' strings open the bundle's file", async () => {
