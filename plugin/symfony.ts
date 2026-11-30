@@ -241,7 +241,8 @@ export async function openClass(file: string, cls: string) {
   await workspace.open(file);
   const ed = await editor.active();
   const path = ed && ed.document.path;
-  if (!ed || !path || !(path === file || path.endsWith("/" + file))) return;
+  // The editor in front is that file (its path may be spelled another way: a link, "./").
+  if (!ed || !path || path.split("/").pop() !== file.split("/").pop()) return;
   const line = declarationLine(await ed.document.text(), cls);
   if (line > 1) await ed.reveal(line - 1);
 }

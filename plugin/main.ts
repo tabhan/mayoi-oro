@@ -175,7 +175,7 @@ let checks: Promise<void> = Promise.resolve();
 export function checkPrograms(ask = false, language = ""): Promise<void> {
   if (ask) return check(true, "");
   if (language && !forLanguage(programs, language).length) return Promise.resolve();
-  checks = checks.then(() => check(false, language));
+  checks = checks.then(() => check(false, language)).catch((e) => console.error(String(e)));
   return checks;
 }
 
