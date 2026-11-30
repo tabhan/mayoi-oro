@@ -265,7 +265,7 @@ joins that build instead of starting another.
 
 A plugin command cannot send a language server a message, so the command writes a token to the `reindex` file of
 the storage folder. Every running server of the plugin watches that file, answers in `reindex.ack`, rebuilds, and
-writes the token and the result to `reindex.done`. This works in SSH folders: the servers run on the host, and the
+writes the token to `reindex.done`, followed by `fail` and the reason when the build failed. This works in SSH folders: the servers run on the host, and the
 command writes the file there.
 
 Mayoi starts a language server when a file of its language opens. When no PHP, YAML, XML, Twig or JavaScript file
