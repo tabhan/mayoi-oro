@@ -303,3 +303,13 @@ test("yaml and php: template names open the template", async () => {
   const l = "$this->render('home/index.html.twig');";
   assert.deepEqual(phpTarget(l, { line: 0, character: l.indexOf("home") }), { kind: "template", name: "home/index.html.twig" });
 });
+
+test("twig review: self::class callables, include(), apostrophes and attributes in usages", () => {
+  const tw = require("../src/server/twig.js");
+  const ext = tw.extensions("<?php\nnamespace Twig\\Extension;\nfinal class CoreExtension {\n  function getFunctions() { return [new TwigFunction('merge', [self::class, 'merge']), new TwigFunction(name: 'n', callable: 'x')]; }\n  #[Other('x'), AsTwigFilter('af')]\n  public function a() {}\n}\n");
+  assert.deepEqual(ext.map((d) => [d.id, d.cls, d.method]), [["merge", "Twig\\Extension\\CoreExtension", "merge"], ["n", undefined, undefined],
+    ["af", "Twig\\Extension\\CoreExtension", "a"]]);
+  assert.deepEqual(tw.twigTarget("{{ include('x') }}", { line: 0, character: 4 }), { kind: "twigFunction", id: "include" });
+  const u = tw.usages("<p>Don't</p>\n{% import '@OroUI/macros.html.twig' as UI %}\n<a href=\"{{ path('r1') }}\">", true);
+  assert.deepEqual(u.map((x) => x.type + ":" + x.id), ["template:@OroUI/macros.html.twig", "route:r1"]);
+});

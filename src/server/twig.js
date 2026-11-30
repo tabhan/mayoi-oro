@@ -72,7 +72,8 @@ function extensions(text) {
   const ctx = php.imports(text);
   const decl = /^[^\n*/#]*?\b(?:class|trait)\s+(\w+)/m.exec(text);
   const cls = decl ? (ctx.ns ? ctx.ns + "\\" : "") + decl[1] : null;
-  const re = new RegExp("new\\s+\\\\?(?:Twig\\\\)?Twig(Function|Filter|Test)\\s*\\(\\s*(?:" + STR + ")", "g");
+  const re = new RegExp("new\\s+\\\\?(?:Twig\\\\)?Twig(Function|Filter|Test)\\s*\\(\\s*(?:name\\s*:\\s*)?(?:" + STR + ")", "g");
+  const q = (n) => (n === "self" || n === "static" ? cls : php.qualify(n, ctx));
   let m;
   while ((m = re.exec(text))) {
     m[4] = secondArg(text, re.lastIndex);
@@ -83,14 +84,14 @@ function extensions(text) {
     let c;
     if ((c = /^\[\s*\$this\s*,\s*['"](\w+)['"]\s*\]$/.exec(cb))) Object.assign(d, { cls, method: c[1] });
     else if ((c = /^\$this->(\w+)\(\.\.\.\)$/.exec(cb))) Object.assign(d, { cls, method: c[1] });
-    else if ((c = /^\[\s*([\w\\]+)::class\s*,\s*['"](\w+)['"]\s*\]$/.exec(cb))) Object.assign(d, { cls: php.qualify(c[1], ctx), method: c[2] });
+    else if ((c = /^\[\s*([\w\\]+)::class\s*,\s*['"](\w+)['"]\s*\]$/.exec(cb))) Object.assign(d, { cls: q(c[1]), method: c[2] });
     else if ((c = /^['"]([\w\\]+)::(\w+)['"]$/.exec(cb))) Object.assign(d, { cls: php.normalize(c[1]), method: c[2] });
-    else if ((c = /^([\w\\]+)::(\w+)\(\.\.\.\)$/.exec(cb))) Object.assign(d, { cls: c[1] === "self" || c[1] === "static" ? cls : php.qualify(c[1], ctx), method: c[2] });
+    else if ((c = /^([\w\\]+)::(\w+)\(\.\.\.\)$/.exec(cb))) Object.assign(d, { cls: q(c[1]), method: c[2] });
     else if ((c = /^['"]([\w\\]+)['"]$/.exec(cb))) d.func = c[1];
     defs.push(d);
   }
   // #[AsTwigFunction('name')] on a method.
-  const ra = /#\[\s*AsTwig(Function|Filter|Test)\s*\(\s*(?:name\s*:\s*)?(?:STRS)/g;
+  const ra = /(?:#\[|,)\s*\\?(?:Twig\\Attribute\\)?AsTwig(Function|Filter|Test)\s*\(\s*(?:name\s*:\s*)?(?:STRS)/g;
   const re2 = new RegExp(ra.source.replace("STRS", STR), "g");
   while ((m = re2.exec(text))) {
     const name = unesc(m[2] !== undefined ? m[2] : m[3]);
@@ -120,25 +121,34 @@ function secondArg(text, i) {
 }
 
 // Template names and route names a template or PHP file uses: [{type, id, line, character, length}].
+// Strings are read per line and per quote kind, so that an apostrophe in
+// text or a double-quoted HTML attribute around Twig code hides nothing.
 function usages(text, twigFile) {
   const out = [];
-  const st = lineStarts(text);
-  const re = new RegExp(STR, "g");
-  let m;
-  while ((m = re.exec(text))) {
-    const raw = m[1] !== undefined ? m[1] : m[2];
-    const s = unesc(raw);
-    const p = positionAt(st, m.index + 1);
-    if (isTemplateName(s)) out.push({ type: "template", id: s, line: p.line, character: p.character, length: raw.length });
-    else if (twigFile && /\b(path|url)\(\s*$/.test(text.slice(Math.max(0, m.index - 12), m.index))) {
-      out.push({ type: "route", id: s, line: p.line, character: p.character, length: raw.length });
+  const seen = new Set();
+  const lines = text.split("\n");
+  for (let line = 0; line < lines.length; line++) {
+    const l = lines[line];
+    if (l.indexOf("'") < 0 && l.indexOf('"') < 0) continue;
+    for (const re of [/'((?:[^'\\]|\\.)*)'/g, /"((?:[^"\\]|\\.)*)"/g]) {
+      let m;
+      while ((m = re.exec(l))) {
+        const raw = m[1], s = unesc(raw);
+        const character = m.index + 1;
+        let type = null;
+        if (isTemplateName(s)) type = "template";
+        else if (twigFile && /\b(path|url)\(\s*$/.test(l.slice(Math.max(0, m.index - 12), m.index))) type = "route";
+        if (!type || seen.has(line + ":" + character)) continue;
+        seen.add(line + ":" + character);
+        out.push({ type, id: s, line, character, length: raw.length });
+      }
     }
   }
   return out;
 }
 
 const TAGS = new Set(["if", "else", "elseif", "endif", "for", "endfor", "in", "set", "endset", "block", "endblock", "extends",
-  "include", "embed", "endembed", "import", "from", "use", "macro", "endmacro", "with", "only", "ignore", "missing",
+  "embed", "endembed", "import", "from", "use", "macro", "endmacro", "with", "only", "ignore", "missing",
   "and", "or", "not", "is", "as", "apply", "endapply", "verbatim", "endverbatim", "do", "flush", "sandbox", "deprecated",
   "true", "false", "null", "none", "autoescape", "endautoescape", "guard", "endguard", "types", "trans", "endtrans"]);
 

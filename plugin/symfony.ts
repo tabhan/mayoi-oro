@@ -43,10 +43,15 @@ commands.register("tabhan-symfony.toggleTwigComment", async () => {
   const lines: string[] = [];
   for (let i = first; i <= last; i++) lines.push(await doc.lineAt(i));
   const text = lines.join("\n");
-  const m = /^(\s*)\{#\s?([\s\S]*?)\s?#\}(\s*)$/.exec(text);
+  // One comment around the whole selection: unwrap it. Twig comments do not
+  // nest, so lines that hold one already cannot be wrapped.
+  const m = /^(\s*)\{#\s?((?:(?!#\})[\s\S])*?)\s?#\}(\s*)$/.exec(text);
   let next: string;
   if (m) next = m[1] + m[2] + m[3];
-  else {
+  else if (/\{#|#\}/.test(text)) {
+    await window.notify("These lines hold a Twig comment already, and Twig comments do not nest.");
+    return;
+  } else {
     const indent = /^\s*/.exec(text)![0];
     next = indent + "{# " + text.slice(indent.length) + " #}";
   }
