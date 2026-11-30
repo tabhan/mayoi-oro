@@ -51,7 +51,7 @@ function writeSide() {
     list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     try { if (platform.afterIndex) platform.afterIndex(index, storage); } catch (e) { log("afterIndex: " + (e && e.stack || e)); }
     const text = JSON.stringify(list);
-    if (text === routesText) return;
+    if (text === routesText && fs.existsSync(path.join(storage, "routes.json"))) return;
     routesText = text;
     writeFile("routes.json", text);
   } catch (e) { log("cannot write routes.json: " + e.message); }
@@ -68,7 +68,7 @@ function writeClasses(since) {
 }
 function classesSoon() {
   clearTimeout(classesTimer);
-  classesTimer = setTimeout(() => index.build().then(() => writeClasses(Date.now())), 2000);
+  classesTimer = setTimeout(() => index.build().then(() => writeClasses(Date.now())).catch(() => {}), 2000);
 }
 
 // The Rebuild Index command writes a new token to the "reindex" file of the
@@ -91,8 +91,9 @@ async function rebuild(token) {
     await index.rebuildAll();
     writeSide();
     await writeClasses(t);
-    writeFile("reindex.done", token);
   } catch (e) { log("rebuild failed: " + (e && e.stack || e)); }
+  // Also after a failure (the log has it): the command waits for this.
+  try { writeFile("reindex.done", token); } catch (e) { log(e.message); }
 }
 function watchReindex() {
   reindexSeen = readToken(); // a token from before this server started is not for it

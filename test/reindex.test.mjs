@@ -2,7 +2,7 @@
 // without a server (mode "index"), as the plugin's commands use them.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -82,6 +82,11 @@ test("Rebuild Index: a new token in the reindex file makes the server build ever
   assert.equal(stored("reindex.ack"), "token-1");
   assert.deepEqual(places(root, await yaml.request("textDocument/definition", at)), ["src/Extra/Resources/config/services.yaml:2"]);
   assert.ok(classItems(JSON.parse(stored("classes.json"))).some((i) => i.label === "App\\Extra\\Thing"), "classes.json is written again");
+  // An index file that was deleted comes back, though its content did not change.
+  rmSync(join(root, STORAGE, "routes.json"));
+  writeFileSync(join(root, STORAGE, "reindex"), "token-1b");
+  await until(() => stored("reindex.done") === "token-1b");
+  assert.ok(JSON.parse(stored("routes.json")).length > 0);
 });
 
 test("mode index: the resolver and the server build the index files without a language server", () => {

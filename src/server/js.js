@@ -49,6 +49,7 @@ const AMD = new RegExp("(?<![.\\w$])define\\s*\\(\\s*(?:" + STR + "\\s*,\\s*)?\\
 // exported name), line, endLine (of the statement)}.
 function imports(text) {
   const out = new Map();
+  if (text.length > 500000) return out; // a bundle, not a source file
   const lineOf = (off) => { let n = 0; for (let i = text.indexOf("\n"); i >= 0 && i < off; i = text.indexOf("\n", i + 1)) n++; return n; };
   const add = (local, module, name, m) => {
     if (local && !out.has(local)) out.set(local, { module, name, line: lineOf(m.index), endLine: lineOf(m.index + m[0].length) });
@@ -56,14 +57,14 @@ function imports(text) {
   // "a as b, c" (import) or "a: b, c" (require): [exported, local] pairs.
   const named = (body, m, module) => {
     for (const part of body.split(",")) {
-      const x = new RegExp("^\\s*(" + ID + ")(?:\\s*(?:\\bas\\b|:)\\s*(" + ID + "))?\\s*$").exec(part);
+      const x = new RegExp("^\\s*(?:type\\s+)?(" + ID + ")(?:\\s*(?:\\bas\\b|:)\\s*(" + ID + "))?\\s*$").exec(part);
       if (x) add(x[2] || x[1], module, x[1], m);
     }
   };
   let m;
   IMPORT.lastIndex = 0;
   while ((m = IMPORT.exec(text))) {
-    let c = m[1];
+    let c = m[1].replace(/^type\s+(?=[\w${*])/, "");
     const braces = /\{([^}]*)\}/.exec(c);
     if (braces) { named(braces[1], m, m[3]); c = c.replace(braces[0], ""); }
     const star = new RegExp("\\*\\s*as\\s+(" + ID + ")").exec(c);
@@ -115,10 +116,13 @@ function exported(text, name, member) {
   const at = (i, word) => ({ line: Math.max(i, 0), character: i >= 0 && word ? Math.max(lines[i].indexOf(word), 0) : 0, found: i >= 0 });
   let decl = -1, ident = null;
   if (name === "default") {
-    // export default X; module.exports = X; an AMD factory's last "return X;"
-    for (let i = lines.length - 1; i >= 0 && decl < 0; i--) {
-      const m = new RegExp("^\\s*(?:export\\s+default|module\\.exports\\s*=|return)\\s+(" + ID + ")\\s*;?\\s*$").exec(lines[i]);
-      if (m && !/^(function|class|new|true|false|null|undefined|this)$/.test(m[1])) { const d = declarationOf(lines, m[1]); if (d >= 0) { decl = d; ident = m[1]; } }
+    // export default X; module.exports = X; else an AMD factory's last "return X;"
+    for (const how of ["export\\s+default|module\\.exports\\s*=", "return"]) {
+      for (let i = lines.length - 1; i >= 0 && decl < 0; i--) {
+        const m = new RegExp("^\\s*(?:" + how + ")\\s+(" + ID + ")\\s*;?\\s*$").exec(lines[i]);
+        if (m && !/^(function|class|new|true|false|null|undefined|this)$/.test(m[1])) { const d = declarationOf(lines, m[1]); if (d >= 0) { decl = d; ident = m[1]; } }
+      }
+      if (decl >= 0 || lines.some((l) => /^\s*(export\s+default\b|module\.exports\s*=)/.test(l))) break;
     }
     if (decl < 0) decl = lines.findIndex((l) => /^\s*(export\s+default\b|module\.exports\s*=)/.test(l));
   } else if (name !== "*") {
