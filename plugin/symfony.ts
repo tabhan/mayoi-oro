@@ -125,7 +125,9 @@ async function run(at: Place): Promise<void> {
       const r = await process.run("sh", ["-c", LAUNCHER, PREFIX, ...resolverArgs("index")], { cwd: at.root, input, timeout: 60000 });
       if (r.code !== 0) throw new Error(r.stderr.trim() || "the index could not start");
       const launch = JSON.parse(r.stdout);
-      const b = await process.run(launch.command, launch.args.concat(token), { cwd: at.root, timeout: 300000 });
+      // process.run takes no environment: env sets the launch's (the plugin's name for the log).
+      const vars = Object.entries(launch.env || {}).map(([k, v]) => k + "=" + v);
+      const b = await process.run("env", vars.concat(launch.command, launch.args, token), { cwd: at.root, timeout: 300000 });
       if (b.code !== 0) throw new Error(b.stderr.trim().split("\n").pop() || "the index build failed");
     });
     t.lap("build without a server");

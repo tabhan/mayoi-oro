@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, renameSync } from "node:fs";
+import { cpSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -7,8 +7,19 @@ import { readFileSync } from "node:fs";
 export const repo = new URL("..", import.meta.url).pathname;
 
 // A copy of the fixture project as a Git repository with its .gitignore.
+// Every fixture copy goes when the test process ends.
+const made = [];
+process.on("exit", () => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
+
+// A temporary folder, removed with the others when the test process ends.
+export function tempDir(prefix) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+}
+
 export function fixtureRepo({ git = true, name = "project" } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-symfony-"));
+  const dir = tempDir("tabhan-symfony-");
   cpSync(join(repo, "test/fixtures", name), dir, { recursive: true });
   renameSync(join(dir, "gitignore.txt"), join(dir, ".gitignore"));
   if (git) {

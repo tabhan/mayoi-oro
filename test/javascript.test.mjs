@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { fixtureRepo, runServerResolver } from "./helpers.mjs";
+import { fixtureRepo, runServerResolver, tempDir } from "./helpers.mjs";
 import { Client, places } from "./client.mjs";
 
 const require = createRequire(import.meta.url);
@@ -51,7 +51,7 @@ let root, alone, proxied, real;
 before(async () => {
   root = fixtureRepo({ name: "symfony" });
   alone = new Client(runServerResolver(ID, root, { javascriptPath: "no-such-typescript-language-server" }), root);
-  const fake = join(mkdtempSync(join(tmpdir(), "tabhan-fake-")), "fake-tsls");
+  const fake = join(tempDir("tabhan-fake-"), "fake-tsls");
   writeFileSync(fake, FAKE);
   chmodSync(fake, 0o755);
   proxied = new Client(runServerResolver(ID, root, { javascriptPath: fake, javascriptArgs: [] }), root);
@@ -93,7 +93,7 @@ test("module strings are told from other strings", () => {
 });
 
 test("a file comes before a folder of the same name; a package's main before its index", () => {
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-js-"));
+  const dir = tempDir("tabhan-js-");
   for (const d of ["lib/menu", "node_modules/kit/src"]) mkdirSync(join(dir, d), { recursive: true });
   for (const f of ["app.js", "lib/menu.js", "lib/menu/index.js", "node_modules/kit/index.js", "node_modules/kit/src/main.js"]) writeFileSync(join(dir, f), "");
   writeFileSync(join(dir, "node_modules/kit/package.json"), JSON.stringify({ main: "src/main" }));

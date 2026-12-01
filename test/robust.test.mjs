@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { fixtureRepo, repo, runServerResolver } from "./helpers.mjs";
+import { fixtureRepo, repo, runServerResolver, tempDir } from "./helpers.mjs";
 import { Client } from "./client.mjs";
 
 const require = createRequire(import.meta.url);
@@ -97,7 +97,7 @@ test("the hardened patterns read what they read before", () => {
 // ---- reading files ----
 
 test("one size cap for every file that is read, checked before the read", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-cap-"));
+  const dir = tempDir("tabhan-cap-");
   const big = join(dir, "big.js"), small = join(dir, "small.js");
   writeFileSync(big, "export const a = 1;\n" + "x".repeat(files.MAX_SIZE));
   writeFileSync(small, "export const a = 1;\n");
@@ -326,7 +326,7 @@ test("routing imports: the cap on files and prefixes is logged when it is reache
 
 test("the parse cache: a second index reads no file that did not change; the first build of a folder is shared", async () => {
   const root = fixtureRepo({ name: "symfony" });
-  const cache = join(mkdtempSync(join(tmpdir(), "tabhan-cache-")), "index-test.json");
+  const cache = join(tempDir("tabhan-cache-"), "index-test.json");
   const a = new Index(root);
   a.cacheFile = cache;
   await a.build();
@@ -353,7 +353,7 @@ test("the parse cache: a second index reads no file that did not change; the fir
   assert.equal(c.parsed, 1);
   assert.equal(c.service("app.cached").length, 1);
   // A lock left by a process that is gone does not hold up a build.
-  const cache2 = join(mkdtempSync(join(tmpdir(), "tabhan-cache-")), "index-test.json");
+  const cache2 = join(tempDir("tabhan-cache-"), "index-test.json");
   writeFileSync(cache2 + ".lock", deadPid());
   const d = new Index(root);
   d.cacheFile = cache2;
@@ -383,7 +383,7 @@ test("the parse cache: a second index reads no file that did not change; the fir
 
 test("classes.json: a lock of a process that is gone does not delay it, and an unchanged list is not written again", async () => {
   const { index } = await built();
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-classes-"));
+  const dir = tempDir("tabhan-classes-");
   writeFileSync(join(dir, "classes.lock"), deadPid()); // new, but nobody holds it (it delayed the list by 60 s)
   const t = Date.now();
   assert.equal(await classes.write(index, dir), true);
@@ -463,7 +463,7 @@ process.stdin.on("data", (c) => {
 process.stdin.on("end", () => process.exit(0));
 `;
 function phpProxy(root, mode) {
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-fake-"));
+  const dir = tempDir("tabhan-fake-");
   writeFileSync(join(dir, "fake.js"), FAKE);
   const launch = runServerResolver(NAME + ".yaml", root);
   launch.args = launch.args.map((a) => (a === "yaml" ? "php" : a));

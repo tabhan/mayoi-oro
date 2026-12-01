@@ -105,7 +105,10 @@ test("mode index: the resolver and the server build the index files without a la
   assert.equal(one.stdout, r.stdout, one.stderr);
   const launch = JSON.parse(r.stdout);
   assert.equal(launch.args.at(-2), "index");
-  const b = spawnSync(launch.command, launch.args.concat("token-2"), { cwd: dir, encoding: "utf8", env: { ...process.env, ...launch.env } });
+  // As plugin/symfony.ts runs it: process.run takes no environment, env sets the launch's.
+  assert.equal(launch.env.TABHAN_PLUGIN, "tabhan-symfony");
+  const vars = Object.entries(launch.env).map(([k, v]) => k + "=" + v);
+  const b = spawnSync("env", vars.concat(launch.command, launch.args, "token-2"), { cwd: dir, encoding: "utf8" });
   assert.equal(b.status, 0, b.stderr);
   const read = (n) => readFileSync(join(dir, STORAGE, n), "utf8");
   assert.ok(JSON.parse(read("routes.json")).some((x) => x.name === "app_home"));
