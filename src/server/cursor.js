@@ -204,4 +204,15 @@ function phpTarget(text, pos) {
 
 const twigTarget = twig.twigTarget;
 
-module.exports = { twigTarget, controllerTarget, yamlTarget, xmlTarget, phpTarget, scalarAt, paramAt };
+// Whether the cursor is inside a quoted string of its line (the proxy does not wait for the
+// index where it is not).
+function stringAt(text, pos) {
+  const starts = lineStarts(text);
+  if (pos.line >= starts.length) return null;
+  const a = starts[pos.line];
+  const b = text.indexOf("\n", a);
+  const s = scalarAt(text.slice(a, b < 0 ? text.length : b), pos.character, false);
+  return s && s.quoted ? s : null;
+}
+
+module.exports = { stringAt, twigTarget, controllerTarget, yamlTarget, xmlTarget, phpTarget, scalarAt, paramAt };

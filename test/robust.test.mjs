@@ -19,7 +19,6 @@ const files = require("../src/server/files.js");
 const yaml = require("../src/server/yaml.js");
 const xml = require("../src/server/xml.js");
 const php = require("../src/server/php.js");
-const js = require("../src/server/js.js");
 const twig = require("../src/server/twig.js");
 
 // The plugin's name: a fork runs these tests under its own.
@@ -49,14 +48,6 @@ test("no line makes a scanner run for seconds", () => {
     "php imports: use statements that never end": () => php.imports("<?php\n" + "use A\\B\n".repeat(N)),
     "php traits: empty lines (4.2 s)": () => php.traitsOf("<?php class A {\n" + "\n".repeat(N) + "x"),
     "php traits: a use that never ends": () => php.traitsOf("<?php class A {\n" + "use A,\n".repeat(N)),
-    "js imports: imports without from (2 s)": () => js.imports("import x\n".repeat(N)),
-    "js imports: blanks after import": () => js.imports("import" + " ".repeat(N) + "x"),
-    "js imports: braces that never close": () => js.imports("const {a\n".repeat(N)),
-    "js imports: dependency lists that never close": () => js.imports("define(['a',\n".repeat(N)),
-    "js exported member: a line of blanks (2.5 s)": () => js.exported("export default X;\n" + " ".repeat(N) + "x\n", "default", "foo"),
-    "js exported: return with blanks": () => js.exported("return x" + " ".repeat(N) + "y\n", "default"),
-    "js exported: function with blanks": () => js.exported("export default foo;\nfunction" + " ".repeat(N) + "(\n", "default"),
-    "js exported: a long name in export braces": () => js.exported("export {" + "a".repeat(N) + "\n", "foo"),
     "xml: comments that never end (20 s)": () => xml.tags("<a>" + "<!-- x ".repeat(N * 10)),
     "xml: CDATA that never ends": () => xml.tags("<a>" + "<![CDATA[ x ".repeat(N * 5)),
     "twig usages: a minified line": () => twig.usages("'" + "\\'a.twig ".repeat(N) + "\n", true),
@@ -76,22 +67,11 @@ test("the hardened patterns read what they read before", () => {
   assert.equal(ctx.ns, "App\\X");
   assert.deepEqual([...ctx.uses], [["b", "A\\B"], ["d", "C\\D"], ["f", "C\\E"], ["i", "G\\H"], ["k", "J\\K"]]);
   assert.deepEqual(php.traitsOf("<?php\nnamespace N;\nuse A\\T1;\nclass Y {\n    use T1,\n        T2;\n    use T3 { a as b; }\n}\n"), ["A\\T1", "N\\T2", "N\\T3"]);
-  const src = "import a, {b as c,\n  d} from './m';\nimport * as ns from \"n\";\nimport 'side';\nimport e from 'e';\nconst { f: g, h } = require('r');\n"
-    + "define(['x', 'y'], function (X, Y) {});\n";
-  assert.deepEqual([...js.imports(src)].map(([k, v]) => [k, v.module, v.name, v.line, v.endLine]), [
-    ["c", "./m", "b", 0, 1], ["d", "./m", "d", 0, 1], ["a", "./m", "default", 0, 1], ["ns", "n", "*", 2, 2], ["e", "e", "default", 4, 4],
-    ["g", "r", "f", 5, 5], ["h", "r", "h", 5, 5], ["X", "x", "default", 6, 6], ["Y", "y", "default", 6, 6]]);
-  const mod = "const A = {\n    start() {},\n    *gen() {},\n    stop: function () {},\n};\nfunction * make() {}\nexport { A as B, make };\nexport default A;\n";
-  assert.deepEqual(js.exported(mod, "default", "gen"), { line: 2, character: 5, found: true });
-  assert.deepEqual(js.exported(mod, "B", "stop"), { line: 3, character: 4, found: true });
-  assert.equal(js.exported(mod, "make").line, 5);
-  assert.equal(js.exported("x();\nreturn Thing ;  \n".replace("x();", "function Thing() {}"), "default").line, 0);
   const tags = xml.tags("<?xml version=\"1.0\"?>\n<!-- <service id=\"no\"/> -->\n<a x=\"1\"><![CDATA[<b/>]]><c y='2'/>t</a><!-- open");
   assert.deepEqual(tags.map((t) => (t.close ? "/" : "") + t.name), ["a", "c", "/a"]);
   assert.equal(tags[1].attrs.y.value, "2");
   // A comment that is being typed hides nothing: the tags after it are still read.
   assert.deepEqual(xml.tags("<a><!-- x <b id='1'/></a><!-- y <c id='2'/>").map((t) => (t.close ? "/" : "") + t.name), ["a", "b", "/a", "c"]);
-  assert.deepEqual([...js.imports("const { f: g, h = 1, k } = require('r');\n").keys()], ["g", "k"], "a default value leaves the other names");
 });
 
 // ---- reading files ----
@@ -115,13 +95,6 @@ test("one size cap for every file that is read, checked before the read", async 
   assert.ok(index.files.has(join(root, "config/packages/huge.yaml")));
   assert.deepEqual(index.service("app.huge"), []);
   assert.ok(!(await index.usages()).files.has(join(root, "templates/huge.html.twig")));
-  // A module too large to be a source file is not read for its exports.
-  const lookup = require("../src/server/lookup.js");
-  writeFileSync(join(root, "assets/huge.js"), "export const a = 1;\n" + "/".repeat(files.MAX_SIZE));
-  writeFileSync(join(root, "assets/user.js"), "import {a} from './huge';\n");
-  assert.deepEqual(lookup.definitions(index, { kind: "jsImport", module: "./huge", name: "a", line: 0, endLine: 0 }, join(root, "assets/user.js")), []);
-  assert.equal(js.imports("import a from 'b';\n" + " ".repeat(files.MAX_SIZE)).size, 0);
-  assert.equal(js.imports("import a from 'b';\n" + " ".repeat(600000)).size, 1, "the cap is the shared one, not 500 KB");
 });
 
 // ---- the index ----

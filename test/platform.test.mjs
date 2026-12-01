@@ -29,7 +29,6 @@ before(async () => {
     definitions: (idx, t) => (t.kind === "widget" ? idx.platformDefs("widget", t.name) : null),
     references: async (idx, t) => (t.kind === "widget" ? (await idx.usages()).list.filter((u) => u.type === "widget" && u.id === t.name) : null),
     hover: (idx, t) => (t.kind === "widget" ? "**widget** `" + t.name + "`" : null),
-    jsModule: (idx, name) => (name.startsWith("app/") ? join(idx.root, "assets/lib", name.slice(4) + ".js") : null),
   });
   index = new Index(root);
   await index.build();
@@ -68,14 +67,4 @@ test("useReferences makes a definitions request list references", async () => {
   const r = await lookup.definitionsOf(index, { kind: "widget", name: "w2", useReferences: true });
   assert.equal(r.length, 1);
   assert.ok(r[0].uri.endsWith("user.yaml"));
-});
-
-test("jsModule names a module's file before Node's rules; the stub leaves it to them", () => {
-  const from = join(root, "assets/app.js");
-  const t = { kind: "jsModule", name: "app/greet" };
-  assert.deepEqual(lookup.jsModule(index, t, from), { file: join(root, "assets/lib/greet.js"), own: true });
-  assert.ok(lookup.definitions(index, t, from)[0].uri.endsWith("assets/lib/greet.js"));
-  assert.equal(lookup.hover(index, t, from), "**module** `app/greet` — `assets/lib/greet.js`");
-  assert.deepEqual(lookup.jsModule(index, { kind: "jsModule", name: "./lib/menu" }, from), { file: join(root, "assets/lib/menu.js"), own: false });
-  assert.equal(saved.jsModule(index, "app/greet", from), null);
 });

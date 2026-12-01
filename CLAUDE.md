@@ -12,7 +12,7 @@ Symfony features, so users install this plugin alone, never together with tabhan
 - Forks of this plugin (e.g. tabhan-oro) change only: `plugin.json` (name, ids), `plugin/id.mjs` (PREFIX) and
   `src/server/platform.js` (extension hooks, all optional and documented in the file: `loaderFiles`, `extraFiles`,
   `indexFile`, `usageFile`, `usageIndexed`, `usageDirs`, `usages`, `target`, `definitions`, `references`, `hover`, `hoverMore`,
-  `referencesMore`, `jsModule`). The plugin
+  `referencesMore`, `jsData`). The plugin
   name flows from plugin.json into the resolver (PLUGIN_NAME), storage folder and server logs.
 - Pull tabhan-php changes with `git fetch upstream && git merge upstream/develop`; keep shared files close to
   upstream so merges stay easy. A plugin built on Symfony (e.g. for a platform) forks this repo the same way.
@@ -38,12 +38,12 @@ Symfony features, so users install this plugin alone, never together with tabhan
   `*.twig`); template-name resolution incl. overrides/@!/legacy/twig paths; extension functions/filters/tests from
   dirs whose name contains "twig"; usages (references) read lazily from view dirs + src PHP; Toggle Twig Comment
   ⌘⌥/ in plugin/symfony.ts (plugins can only set lineComment; Twig has none).
-- JavaScript (decided 2026-12-01): server `tabhan-symfony.javascript` for language `javascript`, the same proxy as
-  `php` in front of typescript-language-server (settings `javascriptPath`, `javascriptArgs`, `tsserverPath`); when
-  that program is missing the server runs on its own instead of showing the install hint. Module-name strings
-  (`src/server/js.js`) resolve through `platform.jsModule` first (answered at once), then Node's rules (the upstream's
-  answer wins when it has one). Mayoi's built-in TypeScript plugin is off by default and wins for JavaScript when on
-  (bundled plugins come first in `serverContrib`).
+- No JavaScript here (decided 2026-12-01): Mayoi runs one language server per language, the first enabled plugin by
+  name, and plugins cannot be enabled per folder, so JavaScript, TypeScript and `.feature` files belong to
+  tabhan-typescript (`tabhan/mayoi-typescript`). This plugin only exports the data that plugin needs (`js.json`,
+  `routes.json`; see "Files other plugins read"). It had a `javascript` server (a proxy in front of
+  typescript-language-server, module names, import following); it was removed in 0.4.0-dev, with the settings
+  `javascriptPath`, `javascriptArgs`, `tsserverPath`. Do not add a server for JavaScript back.
 - Index files and commands (decided 2026-12-01): the servers write `routes.json` and `classes.json` (Composer
   autoload by file name) to the storage folder. Rebuild Index ⇧⌘; writes a token to `reindex` there; servers answer
   in `reindex.ack`, rebuild and write `reindex.done`. With no server running the commands run the server script
@@ -83,17 +83,38 @@ Symfony features, so users install this plugin alone, never together with tabhan
   - Servers run with `--max-semi-space-size=4 --expose-gc` and collect once after the first usage scan and after
     Rebuild Index (about 180 MB less memory each on a large project). The node options come before the script in
     the launch's `args`.
-- JavaScript import following (decided 2026-12-01): a name an import gave, or a member of it, opens the module's
-  declaration when typescript-language-server's answer is empty or stops at the import line (`js.importAt`,
-  `js.exported`).
 - Controllers, templates and bundles (decided 2026-12-01): the first line of a Twig file stands for the file
   (target `templateFile`): definition is the other file of its name (override ↔ original), else its uses;
   references are its uses; hover has both. `#[Template]` / `@Template` without a name is guessed as Sensio did
   (Symfony's own attribute always has a name). `'@XBundle/...'` strings in PHP are files. The usage scan also reads
   the indexed PHP files outside `src/`. The servers write `bundles.json` and `templates.json`; Go to Template ⌘⌥T,
   Go to Bundle (no key).
+- `js.json` (decided 2026-12-01): written by `src/server/jsdata.js` from `writeSide` (see below); a platform
+  fork adds aliases and translation domains through `platform.jsData`.
 - Later: console commands. No yaml schema validation for now.
 - Generic Symfony only: nothing specific to any product or platform built on Symfony, in code or docs.
+
+## Files other plugins read
+
+The servers write these files to the storage folder (`<root>/.mayoi/tabhan-symfony/`, setting `storagePath`);
+another plugin (tabhan-typescript) reads them as plain JSON and must tolerate a missing file (no server has run yet)
+and unknown extra keys. All are written by the one server that holds the lease (`writer`), by `writeSide`, about a
+second after the index changed and on Rebuild Index; each is written only when its text changed (`writeChanged`),
+atomically (temp file, rename). A format change bumps the file's `v` (arrays have none: add keys, never change them).
+
+- `js.json`: `{"v":1,"bundles":{...},"publicDir":"<abs path>"|null,"aliases":[],"jsDomains":[]}`.
+  - `bundles`: short name -> the bundle's absolute directory (where its `Resources/` is). The short name is the one
+    in `bundles/<short>/` asset paths, Symfony's `assets:install` convention: the bundle class name in lower case
+    without the `Bundle` suffix (`AcmeFooBundle` -> `acmefoo`); the first bundle in index order wins a duplicate;
+    keys are sorted.
+  - `publicDir`: the absolute path of the project's `public/` (else `web/`), `null` when neither exists.
+  - `aliases`: `[{name, target, prefix, file, line}]`, empty for plain Symfony; `jsDomains`: translation domains
+    exposed to JavaScript, empty for plain Symfony. A platform fork fills both (and may redefine `bundles`
+    and `publicDir`) through `platform.jsData(index)`; its keys and rules are in the fork's CLAUDE.md.
+- `routes.json`: `[{name, path, methods, controller, file, line}]` sorted by `name`: `path` is the full path with
+  prefixes (`""` when unknown), `methods` an array (empty = any), `controller` the `Class::method` or service string
+  as written (`""` when none), `file` the file that defines the route (a routing file, or the controller for attributes) relative to the project root, and `line` its 0-based line.
+- A platform fork may write more files (for example translations); the format is in that fork's CLAUDE.md.
 
 ## README
 

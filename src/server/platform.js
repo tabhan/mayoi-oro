@@ -46,9 +46,8 @@ module.exports = {
   usages(index, text, file) { void index; void text; void file; return []; },
 
   // The target under the cursor, after the default logic: lang is yaml, xml,
-  // php, twig, javascript or html, base the default target (or null; always null for html). Returns a target that
-  // replaces it, or nothing to keep it. For javascript it is first called while
-  // the index may still be building and must find its targets from the text.
+  // php, twig or html, base the default target (or null; always null for html). Returns a target that
+  // replaces it, or nothing to keep it.
   target(lang, text, pos, file, index, base) { void lang; void text; void pos; void file; void index; void base; return null; },
 
   // Places for a platform target (definitions), or null when it is not the
@@ -58,11 +57,10 @@ module.exports = {
   // Places that use a platform target (may be async), or null.
   references(index, target) { void index; void target; return null; },
 
-  // The file of a JavaScript module name the platform's bundler resolves in
-  // its own way (aliases, public folders), as an absolute path, or null to
-  // leave it to Node's rules. fromFile is the importing file. Other strings of
-  // a JavaScript file reach target() with lang "javascript" and base null.
-  jsModule(index, name, fromFile) { void index; void name; void fromFile; return null; },
+  // Data for js.json, the file other plugins read for JavaScript navigation (see CLAUDE.md, "Files other
+  // plugins read"): an object whose bundles, publicDir, aliases and jsDomains replace the defaults
+  // (Symfony's bundles by short name, the public folder, no aliases or domains), or null to keep them.
+  jsData(index) { void index; return null; },
 
   // Markdown hover text for a platform target, or null.
   hover(index, target) { void index; void target; return null; },

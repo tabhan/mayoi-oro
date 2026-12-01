@@ -127,34 +127,9 @@ the index first when the list is missing. A template added outside the editor jo
 
 ### JavaScript
 
-The plugin brings the language server for JavaScript files (`.js`, `.mjs`, `.cjs`). It is a thin layer in front of
-[typescript-language-server](https://github.com/typescript-language-server/typescript-language-server):
-
-- With `typescript-language-server` installed, JavaScript files get what it gives: Go to Definition, hover,
-  references, problems, symbols and the rest. The plugin passes everything through.
-- A **module name** opens the module's file with **Go to Definition**, with or without typescript-language-server,
-  and **hover** shows the file. Module names are the strings of `import ... from 'x'`, `import 'x'`,
-  `export ... from 'x'`, `import('x')`, `require('x')` and the dependency lists of AMD `define([...])` and
-  `require([...])`. Relative names (`./x`, `../x`) resolve from the file; other names are looked up in
-  `node_modules` from the file's folder up to the project. A loader prefix (`text!./x.html`) is ignored. When
-  typescript-language-server has its own answer for such a name, its answer is used.
-- A **name a module gave** opens that module. Go to Definition on `settings` in `settings.getRate()`, where
-  `import settings from 'shop/settings'` (or `const settings = require(...)`, or an AMD `define([...], function(settings)`)
-  brought it, opens the module's file at the declaration behind its export: `export default settings;` is followed
-  to `const settings = {`. On a named import it opens the `export` of that name. On a member (`getRate`) it opens
-  the line that defines it in the module: a property or method of the exported object or class, also inside
-  `Base.extend({...})`, or `X.prototype.name =`. One level only: `a.b.c` resolves `b`, not `c`. Hover shows that
-  line. typescript-language-server's own answer is kept whenever it leaves the file; the plugin steps in when the
-  answer is empty or stops at the import line, which is what happens for module names only a bundler resolves.
-- Without typescript-language-server, module names and the names imports give are all that works in JavaScript
-  files. The server's line in
-  **Plugins → Show Plugin Log** says so. Install it with `npm install -g typescript-language-server typescript@5`
-  and restart the server from **Plugins → Show Language Servers**.
-
-Mayoi's built-in **TypeScript** plugin also serves JavaScript, and Mayoi runs one server per language. The built-in
-plugin is off by default; leave it off. When it is on, Mayoi picks it for JavaScript files (built-in plugins come
-first) and this plugin's module navigation does not run. TypeScript files (`.ts`, `.tsx`) and `.jsx` files are not
-served by this plugin.
+This plugin does not serve JavaScript files. Module names, imports and the other JavaScript and TypeScript
+navigation are in **tabhan-typescript** (`mayoi plugin install tabhan/mayoi-typescript`), which reads this plugin's
+index (`js.json`, `routes.json`) from the storage folder. Install both: they serve different languages.
 
 #### How services are found
 
@@ -191,19 +166,13 @@ Install these on **every machine where you open Symfony folders**: your own mach
 folders on. The servers run where the files are.
 
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs. On **Windows** (local folders) it must be on the `PATH` as `node`, which the Node installer and nvm-windows do; the plugin also tries nvm-windows' and the installer's folders for its own commands
-- **Required**, the language servers for PHP and JavaScript files, in one command:
-  `npm install -g intelephense typescript-language-server typescript@5`
+- **Required**, the language server for PHP files: `npm install -g intelephense`
 
-  `typescript@5`: TypeScript 7 no longer ships the `tsserver.js` that typescript-language-server runs. A project
-  with its own TypeScript 5 or 6 in `node_modules` uses that one.
+Without Intelephense, PHP files get only the Symfony names in strings.
 
-Without Intelephense, PHP files get only the Symfony names in strings; without typescript-language-server,
-JavaScript files get only module names and the names imports give.
-
-The plugin offers to install what is missing. When a folder with a `composer.json` opens, it looks for both
-programs on the folder's machine, where the servers would look: in the folder of the `node` it finds, then on the
-`PATH`. In any other folder it looks only once you open a PHP or JavaScript file, and only for the program that
-serves it. If one is not there, a notification says so with an **Install** button, which runs `npm install -g` with
+The plugin offers to install what is missing. When a folder with a `composer.json` opens, it looks for the
+program on the folder's machine, where the servers would look: in the folder of the `node` it finds, then on the
+`PATH`. In any other folder it looks only once you open a PHP file. If it is not there, a notification says so with an **Install** button, which runs `npm install -g` with
 the missing packages on that machine (the SSH host for a remote folder) and shows npm's error if it fails.
 Afterwards, restart the servers from **Plugins → Show Language Servers** (the notification opens that list), or
 reopen the folder: a plugin cannot restart a language server itself.
@@ -211,7 +180,7 @@ reopen the folder: a plugin cannot restart a language server itself.
 - The notification is a toast that goes away after 20 seconds. If you did not answer it, it comes back the next time
   you open the folder in a new Mayoi session, three times in all for the same missing programs. **Install Missing
   Language Servers** in the command palette checks again at any time.
-- With the `path` or `javascriptPath` setting naming another program or path, the plugin checks that one and only
+- With the `path` setting naming another program or path, the plugin checks that one and only
   reports it missing; it never installs over your own choice.
 - Without npm on that machine, the notification shows the command to run instead.
 
@@ -268,7 +237,7 @@ the storage folder. Every running server of the plugin watches that file, answer
 writes the token to `reindex.done`, followed by `fail` and the reason when the build failed. This works in SSH folders: the servers run on the host, and the
 command writes the file there.
 
-Mayoi starts a language server when a file of its language opens. When no PHP, YAML, XML, Twig or JavaScript file
+Mayoi starts a language server when a file of its language opens. When no PHP, YAML, XML or Twig file
 was opened in the folder since Mayoi started, there is no server to wait for, and the command builds the index
 itself at once: it runs the servers' script once on the folder's machine, which writes the same files and ends. It
 does the same when a server should be running but does not answer within 10 s. **Go to Route**, **Go to Class**,
@@ -334,9 +303,6 @@ Set these under `plugins.tabhan-symfony` in settings.json, or on the Plugins pag
 | `storagePath` | `.mayoi/tabhan-symfony` | Where the index cache and the servers' script go, relative to the project or absolute |
 | `autoExcludeCache` | `true` | Add the cache folder to `.git/info/exclude`, so Git ignores it |
 | `maxMemory` | `0` | Node heap limit for Intelephense, in MB. `0` keeps Node's default |
-| `javascriptPath` | `typescript-language-server` | The typescript-language-server program for JavaScript files, by name or path. When it is not found, only module names open |
-| `javascriptArgs` | `["--stdio"]` | Its arguments |
-| `tsserverPath` | empty | The `tsserver.js` of a TypeScript 5 or 6, when the project has none in `node_modules` and none is installed next to typescript-language-server |
 | `openFileExcludes` | `["var", "public/media", "public/bundles"]` | Globs left out of **Open File**, such as `public/media` |
 
 The Composer vendor directory is always indexed, even when Git ignores it. It is read from
@@ -396,8 +362,8 @@ Intelephense, `yaml` and `xml` as their own servers.
 
 The servers answer from an index that they build when they start (the log says `indexed … config files`). They
 keep what each file held in `index-<hash>.json` in the storage folder, so a later start reads only the files that
-changed. No request waits for the index: until it is there, the Symfony answers are missing and PHP and JavaScript
-answers come from Intelephense and typescript-language-server alone. When one of those two ends, the proxy starts
+changed. No request waits for the index: until it is there, the Symfony answers are missing and PHP
+answers come from Intelephense alone. When Intelephense ends, the proxy starts
 it again once and says so in the plugin log; when it ends again, only the Symfony answers remain until you restart
 the server from **Plugins → Show Language Servers**.
 

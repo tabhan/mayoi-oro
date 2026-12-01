@@ -4,9 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { toUri, toPath } = require("./text");
 const platform = require("./platform");
-const js = require("./js");
 const twig = require("./twig");
-const { readText } = require("./files");
 
 const loc = (file, p) => ({ uri: toUri(file), range: { start: { line: p.line, character: p.character },
   end: { line: p.line, character: p.character + (p.length || 0) } } });
@@ -18,30 +16,6 @@ function rel(index, f) {
 
 function methodClass(index, t) {
   return t.cls || (t.service ? index.classOf(t.service) : null);
-}
-
-// The file of a JS module name imported by file: {file, own}, or null. own: the
-// platform named it; otherwise Node's rules did (relative paths, node_modules).
-function jsModule(index, t, file) {
-  const mine = platform.jsModule ? platform.jsModule(index, t.name, file) : null;
-  if (mine) return { file: mine, own: true };
-  const f = js.resolve(index.root, t.name, file);
-  return f ? { file: f, own: false } : null;
-}
-
-// What a name a module gave means (see js.importAt): the place in the module's file that
-// declares the export, or its member, with that line as snippet. null when the module or
-// the member is not found.
-function jsImport(index, t, file) {
-  const m = jsModule(index, { name: t.module }, file);
-  if (!m) return null;
-  if (!/\.(m?js|cjs|jsx|tsx?)$/.test(m.file)) return t.member ? null : { file: m.file, line: 0, character: 0 };
-  const text = readText(m.file);
-  if (text === null) return null; // missing, or a bundle too large to be a source file
-  const e = js.exported(text, t.name, t.member);
-  if (t.member && !e.found) return null;
-  const snippet = e.found ? (text.split("\n")[e.line] || "").trim().slice(0, 200) : "";
-  return { file: m.file, line: e.line, character: e.character, length: e.found ? (t.member || "").length : 0, snippet };
 }
 
 // The template an action without a template name renders (#[Template] / @Template of
@@ -131,16 +105,6 @@ function definitions(index, t, file) {
     case "declaration":
       for (const d of index.classEntries(t.name)) out.push(loc(d.file, d));
       break;
-    case "jsModule": {
-      const m = jsModule(index, t, file);
-      if (m) out.push(loc(m.file, { line: 0, character: 0 }));
-      break;
-    }
-    case "jsImport": {
-      const p = jsImport(index, t, file);
-      if (p) out.push(loc(p.file, p));
-      break;
-    }
   }
   return out;
 }
@@ -240,16 +204,6 @@ async function fileHover(index, t) {
 
 function hoverOf(index, t, file) {
   const lines = [];
-  if (t.kind === "jsModule") {
-    const m = jsModule(index, t, file);
-    return m ? "**module** `" + t.name + "` — `" + rel(index, m.file) + "`" : null;
-  }
-  if (t.kind === "jsImport") {
-    const p = jsImport(index, t, file);
-    if (!p) return null;
-    return "**module** `" + t.module + "`" + (t.member ? " · `" + t.member + "`" : "") + " — `" + rel(index, p.file) + ":" + (p.line + 1) + "`"
-      + (p.snippet ? "\n```javascript\n" + p.snippet + "\n```" : "");
-  }
   if (t.kind === "template") {
     const files = index.templates(t.name);
     if (!files.length) return "**template** `" + t.name + "` (not found)";
@@ -306,4 +260,4 @@ function hoverOf(index, t, file) {
   return lines.join("\n");
 }
 
-module.exports = { jsModule, definitions, definitionsOf, references, referencesOf, usageRefs, hover, loc };
+module.exports = { definitions, definitionsOf, references, referencesOf, usageRefs, hover, loc };

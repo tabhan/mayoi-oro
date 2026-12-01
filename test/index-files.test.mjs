@@ -38,7 +38,7 @@ test("a missing file is told from a machine that does not answer", () => {
 });
 
 test("a server is expected once a file of its language was opened", () => {
-  const languages = ["php", "yaml", "xml", "twig", "javascript"];
+  const languages = ["php", "yaml", "xml", "twig"];
   assert.ok(!serversLikely(new Set(), languages));
   assert.ok(!serversLikely(new Set(["markdown", "json"]), languages));
   assert.ok(serversLikely(new Set(["markdown", "yaml"]), languages));

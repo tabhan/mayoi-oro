@@ -1,5 +1,5 @@
 // Symfony commands, on top of tabhan-php's (./main.ts). Ids use PREFIX (./id.mjs).
-import { openedLanguages, refreshFiles, requirePrograms, runner } from "./main.ts";
+import { openedLanguages, refreshFiles, runner } from "./main.ts";
 import { commands, editor, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 import { RESOLVER, resolverArgs } from "./launch.mjs";
@@ -14,12 +14,9 @@ type Item = { label: string; description?: string; detail?: string };
 type Located = { label: string; description?: string; detail?: string; file: string; line: number };
 type Done = { token: string; ok: boolean; message: string };
 
-requirePrograms([{ name: "typescript-language-server", label: "typescript-language-server", setting: "javascriptPath",
-  packages: ["typescript-language-server", "typescript@5"], what: "JavaScript", languages: ["javascript"] }]);
-
 // The languages the plugin's language servers serve. Exported for plugins built on this one,
 // which add theirs.
-export const serverLanguages = ["php", "yaml", "xml", "twig", "javascript"];
+export const serverLanguages = ["php", "yaml", "xml", "twig"];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const message = (e: unknown) => String(e instanceof Error ? e.message : e);
