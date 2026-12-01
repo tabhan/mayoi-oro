@@ -1,7 +1,7 @@
 {
   "name": "tabhan-oro",
   "displayName": "OroCommerce (PHP, Symfony, Oro)",
-  "version": "0.1.1",
+  "version": "0.1.2-dev",
   "description": "PHP support with Intelephense plus Symfony and OroCommerce/OroPlatform navigation between config files, PHP classes and templates",
   "main": "plugin/oro.ts",
   "activation": [
