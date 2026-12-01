@@ -1,8 +1,8 @@
 // Symfony commands, on top of tabhan-php's (./main.ts). Ids use PREFIX (./id.mjs).
-import { openedLanguages, refreshFiles, requirePrograms } from "./main.ts";
+import { openedLanguages, refreshFiles, requirePrograms, runner } from "./main.ts";
 import { commands, editor, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
-import { LAUNCHER, resolverArgs } from "./launch.mjs";
+import { RESOLVER, resolverArgs } from "./launch.mjs";
 import { classItems, declarationLine } from "./classes.mjs";
 import { bundleItems, routeItems, templateItems } from "./lists.mjs";
 import { pickLarge, timer } from "./pick.mjs";
@@ -122,12 +122,12 @@ async function run(at: Place): Promise<void> {
   if (!answered) {
     await window.progress("Indexing the project…", async () => {
       const input = JSON.stringify({ settings: settings.all() });
-      const r = await process.run("sh", ["-c", LAUNCHER, PREFIX, ...resolverArgs("index")], { cwd: at.root, input, timeout: 60000 });
+      // The resolver has more than 100,000 characters: where there is no sh (Windows) it goes in on stdin.
+      const r = await runner.parts(resolverArgs("index"), RESOLVER, ["index"], { cwd: at.root, timeout: 60000 }, input);
       if (r.code !== 0) throw new Error(r.stderr.trim() || "the index could not start");
       const launch = JSON.parse(r.stdout);
       // process.run takes no environment: env sets the launch's (the plugin's name for the log).
-      const vars = Object.entries(launch.env || {}).map(([k, v]) => k + "=" + v);
-      const b = await process.run("env", vars.concat(launch.command, launch.args, token), { cwd: at.root, timeout: 300000 });
+      const b = await runner.env(launch.env || {}, launch.command, launch.args.concat(token), { cwd: at.root, timeout: 300000 });
       if (b.code !== 0) throw new Error(b.stderr.trim().split("\n").pop() || "the index build failed");
     });
     t.lap("build without a server");

@@ -53,7 +53,10 @@ function javascriptUpstream(launch, opt, env) {
   const nodeDir = path.dirname(process.execPath);
   const dirs = [nodeDir].concat((env.PATH || "").split(path.delimiter)).filter(Boolean);
   const name = opt("javascriptPath", "typescript-language-server");
-  const found = (name.includes("/") || name.includes("\\") ? [name] : dirs.map((d) => path.join(d, name))).find((p) => {
+  // On Windows an npm program is name.cmd: the PATHEXT extensions count.
+  const exts = process.platform === "win32" ? [""].concat((env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)) : [""];
+  const paths = (name.includes("/") || name.includes("\\") ? [name] : dirs.map((d) => path.join(d, name))).flatMap((p) => exts.map((e) => p + e));
+  const found = paths.find((p) => {
     try { fs.accessSync(p, fs.constants.X_OK); return fs.statSync(p).isFile(); } catch (e) { return false; }
   });
   if (!found) return;

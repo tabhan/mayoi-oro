@@ -190,7 +190,7 @@ Mayoi 0.23.0 or later. The PHP file icon needs a Mayoi release after 0.23.6; old
 Install these on **every machine where you open Symfony folders**: your own machine, and each SSH host you open
 folders on. The servers run where the files are.
 
-- Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
+- Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs. On **Windows** (local folders) it must be on the `PATH` as `node`, which the Node installer and nvm-windows do; the plugin also tries nvm-windows' and the installer's folders for its own commands
 - **Required**, the language servers for PHP and JavaScript files, in one command:
   `npm install -g intelephense typescript-language-server typescript@5`
 
@@ -385,7 +385,10 @@ node scripts/build.mjs   # rebuild plugin.json after editing anything under src/
 mayoi plugin dev         # load the plugin from this folder; it reloads on save
 ```
 
-Mayoi runs each server's resolver as `node -e` on the machine where the folder is, so it also runs on SSH hosts.
+In a local folder Mayoi runs each server's resolver as `node src/local/<mode>.cjs` (`localResolve`; no shell is
+needed, so this works on Windows); for an SSH folder it runs as `node -e` through `resolve` and a small `sh`
+launcher that finds node. The commands that run scripts use `sh` and fall back to `node` where there is none.
+Windows is untested by the author.
 The resolver is tabhan-php's `src/resolve.js`, the bundled `src/server/` (compressed) and `src/symfony.js`. It is
 passed in arguments of 24,000 characters that a one-line script joins, because Linux limits one argument to
 128 KiB. It writes the server script to the storage folder and starts it: `php` as a proxy in front of
