@@ -9,7 +9,11 @@ Decided requirements (see README for user-facing detail):
 
 - Plugin name `tabhan-php` (repo stays `mayoi-php`).
 - Language server for `php` via `resolve` running `node -e <src/resolve.js>` (embedded into `plugin.json` by
-  `scripts/build.mjs`). Not `localResolve`: it does not run on SSH folders, and remote must work.
+  `scripts/build.mjs`) for SSH folders, plus `localResolve: node src/resolve.js` for local folders (decided
+  2026-12-01: Windows has no `sh`; `src/package.json` keeps `.js` CommonJS). `localResolve` alone would break SSH.
+- Windows (local folders): the plugin's own scripts go through `plugin/node.mjs` `createRunner`: `sh` first, and when
+  `process.run` cannot start it, `node -e` (PATH, then nvm-windows / installer folders found with `cmd /c echo
+  %VAR%`); the listing has a node twin (`LIST_NODE`). Keep both in step; `test/windows.test.mjs` compares them.
 - Install hint `npm install -g intelephense`. No bundling, no auto-install.
 - Settings: `path`, `args`, `licenceKey` (initializationOptions), `maxFileSize` (MB, default 5), `phpVersion`,
   `useGitignore`, `excludes`, `storagePath`, `autoExcludeCache`, `maxMemory`. Server settings go through the

@@ -17,7 +17,7 @@ Mayoi 0.23.0 or later. The PHP file icon needs a Mayoi release after 0.23.6; old
 Install these on **every machine where you open PHP folders**: your own machine, and each SSH host you open
 folders on. Intelephense runs where the files are.
 
-- Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs
+- Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias), volta, fnm and asdf installs. On **Windows** (local folders) it must be on the `PATH` as `node`, which the Node installer and nvm-windows do; the plugin also tries nvm-windows' and the installer's folders for its own commands
 - Intelephense: `npm install -g intelephense`
 
 The plugin offers to install what is missing. When a folder with a `composer.json` opens, or when you open a PHP
@@ -153,5 +153,7 @@ node scripts/build.mjs   # embed src/resolve.js into plugin.json after editing i
 mayoi plugin dev         # load the plugin from this folder; it reloads on save
 ```
 
-`src/resolve.js` is the language-server resolver. Mayoi runs it as `node -e` on the machine where the folder is,
-so it also runs on SSH hosts. Plugin errors are under **Plugins → Show Plugin Log**.
+`src/resolve.js` is the language-server resolver. In a local folder Mayoi runs it as `node src/resolve.js`
+(`localResolve`; no shell is needed, so this works on Windows). For an SSH folder it runs as `node -e` through
+`resolve` and a small `sh` launcher that finds node. The plugin's own commands (Open File, the program check) use
+`sh` too and fall back to `node` where there is none. Windows is untested by the author. Plugin errors are under **Plugins → Show Plugin Log**.

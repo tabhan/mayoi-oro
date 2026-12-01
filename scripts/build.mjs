@@ -1,5 +1,7 @@
 // Embeds src/launch.sh and src/resolve.js into plugin.json as the resolver:
-// sh -c <launch.sh> tabhan-php <resolve.js>, which finds node and runs node -e.
+// sh -c <launch.sh> tabhan-php <resolve.js>, which finds node and runs node -e. That is for SSH folders
+// and folders with a POSIX shell. A local folder takes localResolve instead: `node src/resolve.js`
+// (Mayoi appends the script's absolute path), which needs no sh, so it works on Windows.
 // Run: node scripts/build.mjs   (tests fail when plugin.json is out of date)
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -11,7 +13,9 @@ export function build() {
   for (const [name, text] of [["resolve.js", script], ["launch.sh", launcher]]) {
     if (text.includes("${")) throw new Error("src/" + name + " must not contain a dollar-brace sequence");
   }
-  manifest.contributes.languageServers[0].resolve = { command: "sh", args: ["-c", launcher, "tabhan-php", script] };
+  const server = manifest.contributes.languageServers[0];
+  server.resolve = { command: "sh", args: ["-c", launcher, "tabhan-php", script] };
+  server.localResolve = { command: "node", script: "src/resolve.js" };
   return JSON.stringify(manifest, null, 2) + "\n";
 }
 
