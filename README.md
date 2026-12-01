@@ -1137,6 +1137,17 @@ later** (`mayoi plugin install tabhan/mayoi-typescript`), which can be installed
 this plugin's index from the storage folder: `js.json` (bundles, public folder, aliases, JavaScript translation
 domains), `routes.json` and `translations.json`.
 
+**Moving from an older version:** the settings `javascriptPath`, `javascriptArgs` and `tsserverPath` of
+`plugins.tabhan-oro` no longer do anything. Set them under `plugins.tabhan-typescript` instead, as `path`, `args` and
+`tsserverPath`.
+
+**Shortcuts in JavaScript files.** With both plugins installed, ⌘; (Ctrl+;) in a JavaScript file opens **Go to Oro
+Definition**, and tabhan-typescript's search (**Go to Project Definition**) is on ⌘⌥; (Ctrl+Alt+;).
+
+**Find References from JavaScript.** On a route or key string in a JavaScript file, tabhan-typescript lists the
+definition and the JavaScript uses it indexes. **Find References** on the route or key in a YAML, Twig or PHP file
+(this plugin) lists every use, JavaScript included.
+
 What stays here: the translation keys used in JavaScript files and underscore templates still list those places as
 uses of a key (**Find References** on a key), JS modules are in the **Go to Oro Definition** search, and module
 names in YAML and Twig (`jsmodules.yml`, `data-page-component-module`) open the file, see
