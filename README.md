@@ -231,7 +231,7 @@ released versions. Other choices:
 
 ## Go to Class
 
-**Go to Class** (⌘⌥O, Ctrl+Alt+O) lists every PHP class, interface, trait and enum Composer's autoload reaches, in
+**Go to Class** (Command Palette; no shortcut, as ⌘⌥O is Mayoi's Open Folder in New Window) lists every PHP class, interface, trait and enum Composer's autoload reaches, in
 the project and the vendor directory, and opens the file at the declaration. The label is the whole class name, so
 both the short name (`Mailer`) and a namespace (`Acme\Demo`) match.
 

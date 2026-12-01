@@ -67,11 +67,6 @@
         "command": "tabhan-symfony.goToRoute"
       },
       {
-        "key": "ctrl+alt+o",
-        "mac": "cmd+alt+o",
-        "command": "tabhan-symfony.goToClass"
-      },
-      {
         "key": "ctrl+alt+t",
         "mac": "cmd+alt+t",
         "command": "tabhan-symfony.goToTemplate"
