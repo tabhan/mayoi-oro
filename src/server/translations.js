@@ -189,6 +189,18 @@ function inFile(index, file, text, pos) {
   return null;
 }
 
+// A key of a choices: map (datagrid filter options, form options): Symfony's ChoiceType takes
+// label => value, and the label is translated.
+function choiceKey(text, pos, index) {
+  const ls = yaml.lines(text);
+  const i = ls.findIndex((l) => l.line === pos.line);
+  const l = ls[i];
+  if (!l || l.key === null || pos.character < l.keyCol || pos.character > l.keyCol + l.keyLen) return null;
+  const anc = yaml.ancestors(ls, i);
+  if (!anc.length || anc[anc.length - 1].key !== "choices" || !known(index, l.key)) return null;
+  return { kind: "trans", name: l.key, domains: ["messages"] };
+}
+
 const CALL = /(?<![\w$.])(?:_\.)?__\(\s*$/;
 
 function target(lang, text, pos, file, index, base) {
@@ -199,6 +211,7 @@ function target(lang, text, pos, file, index, base) {
   }
   if (lang === "yaml" && fileInfo(file)) return inFile(index, file, text, pos);
   if (lang === "xml" && !base) return null;
+  if (lang === "yaml") { const c = choiceKey(text, pos, index); if (c) return c; }
   if (base && !(base.kind === "maybeService" && !index.service(base.id).length && !index.param(base.id).length && !index.route(base.id).length)) return null;
   const line = (text.split("\n")[pos.line] || "").replace(/\r$/, "");
   if (line.length > MAX_LINE) return null;

@@ -96,6 +96,13 @@ test("yaml: a label of navigation.yml and of a datagrid column open the key's li
   assert.deepEqual(await def(yaml, GRID, "acme-trans-grid"), [GRID + ":2"], "a grid name stays a grid");
 });
 
+test("yaml: a key of a choices map is a label, translated", async () => {
+  assert.deepEqual(await def(yaml, GRID, "acme.trans.dotted.label: sent"), [MSG + ":14"]);
+  assert.deepEqual(await def(yaml, GRID, "acme.trans.unknown.choice"), [], "not a known key");
+  const t = (await yaml.request("textDocument/hover", yaml.at(GRID, "acme.trans.dotted.label: sent")));
+  assert.match(JSON.stringify(t), /Dotted label/);
+});
+
 test("yaml domains: messages by default, workflows in workflow files, validators for constraint messages", async () => {
   assert.deepEqual(await def(yaml, GRID, "'acme.trans.shared.title'", 4), [MSG + ":17"]);
   assert.deepEqual(await def(yaml, FLOW, "acme.trans.shared.title"), [WF + ":5"]);
@@ -155,7 +162,7 @@ test("in a translations file: a key lists its definitions and its uses, HTML tem
   const js1 = await def(yaml, JS, "hello: Hello", 1);
   assert.deepEqual(js1.sort(), [JS + ":3", HTML + ":2", SCRIPT + ":5", SCRIPT + ":8"].sort());
   const r = await yaml.request("textDocument/references", { ...yaml.at(GRID, "acme.trans.dotted.label"), context: { includeDeclaration: true } });
-  assert.deepEqual(places(root, r).sort(), [MSG + ":14", GRID + ":5", PHP + ":13"].sort());
+  assert.deepEqual(places(root, r).sort(), [MSG + ":14", GRID + ":5", GRID + ":17", PHP + ":13"].sort());
 });
 
 test("translations.json and the search box: key as label, [locale domain] text as description", async () => {

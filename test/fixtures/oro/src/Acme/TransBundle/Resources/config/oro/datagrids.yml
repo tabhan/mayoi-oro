@@ -7,3 +7,12 @@ datagrids:
                 label: 'acme.trans.shared.title'
             unknown:
                 label: acme.trans.not.a.key
+    filters:
+        columns:
+            status:
+                type: choice
+                options:
+                    field_options:
+                        choices:
+                            acme.trans.dotted.label: sent
+                            acme.trans.unknown.choice: failed
