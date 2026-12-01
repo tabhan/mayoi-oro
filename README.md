@@ -131,6 +131,10 @@ This plugin does not serve JavaScript files. Module names, imports and the other
 navigation are in **tabhan-typescript** (`mayoi plugin install tabhan/mayoi-typescript`), which reads this plugin's
 index (`js.json`, `routes.json`) from the storage folder. Install both: they serve different languages.
 
+**Moving from an older version:** the settings `javascriptPath`, `javascriptArgs` and `tsserverPath` of
+`plugins.tabhan-symfony` no longer do anything. Set them under `plugins.tabhan-typescript` instead, as `path`, `args`
+and `tsserverPath`.
+
 #### How services are found
 
 Everything is read statically from the files; `bin/console` is never run, so it works without a working PHP

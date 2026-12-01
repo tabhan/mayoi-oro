@@ -1,7 +1,7 @@
 // Builds plugin.json's language-server resolvers. Each runs
 //   sh -c <src/launch.sh> tabhan-symfony <BOOT> <mode> <part> <part> ...
 // where launch.sh finds node and runs node -e <BOOT> <mode> <part>...; the mode is
-// the last word of the server's id (php, yaml, xml, twig, javascript). The parts are
+// the last word of the server's id (php, yaml, xml, twig). The parts are
 // the resolver cut into pieces, which BOOT joins and runs: Linux allows one argument
 // 128 KiB, and the resolver grows with the server it carries. The
 // resolver is tabhan-php's src/resolve.js (as UPSTREAM), the bundled src/server/*.js
