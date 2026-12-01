@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { LAUNCHER } from "../plugin/launch.mjs";
 import { CHECK, asked, forLanguage, missing, missingKey, npmError, report, shouldAsk, wanted } from "../plugin/programs.mjs";
+import { tempDir } from "./helpers.mjs";
 
 const PHP = { name: "intelephense", label: "Intelephense", setting: "path", packages: ["intelephense"], what: "PHP", languages: ["php"] };
 const JS = { name: "typescript-language-server", label: "typescript-language-server", setting: "javascriptPath",
@@ -19,7 +20,7 @@ function check(names, env = process.env) {
 }
 
 test("check: finds programs in node's folder and on the PATH, as the resolver does", () => {
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-bin-"));
+  const dir = tempDir("tabhan-bin-");
   writeFileSync(join(dir, "fake-server"), "#!/bin/sh\n");
   chmodSync(join(dir, "fake-server"), 0o755);
   writeFileSync(join(dir, "not-executable"), "");

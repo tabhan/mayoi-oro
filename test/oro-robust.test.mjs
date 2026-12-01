@@ -6,7 +6,7 @@ import fs, { mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } fr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { fixtureRepo } from "./helpers.mjs";
+import { fixtureRepo, tempDir } from "./helpers.mjs";
 
 const require = createRequire(import.meta.url);
 const { Index } = require("../src/server/index.js");
@@ -35,7 +35,7 @@ before(async () => {
 test("no line makes an Oro scan run for seconds", () => {
   const N = 80000, LIMIT = 1000;
   const known = { _platform: new Map([["trans", new Map()], ["config.field", new Map()]]), platformDefs: () => [], service: () => [], param: () => [], route: () => [] };
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-doc-"));
+  const dir = tempDir("tabhan-doc-");
   writeFileSync(join(dir, "Open.php"), "<?php\n" + "/** x\n".repeat(N) + "class Open {}\n");
   const cases = {
     "translation usages: a string of a. that never closes (27 s at this size)": () => trans.usages(known, "x = '" + "a.".repeat(N) + "\n", "a.php"),
@@ -100,7 +100,7 @@ test("an entity's ACL resources follow a change of acls.yml", () => {
 });
 
 test("oro.json and the translation lists are written without blocking, and only when what they hold changed", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-side-"));
+  const dir = tempDir("tabhan-side-");
   const NAMES = ["oro.json", "translations.json", "translations.items.json"];
   const p = symbols.afterIndex(index, dir, false);
   assert.ok(p instanceof Promise);
@@ -149,7 +149,7 @@ test("oro.json and the translation lists are written without blocking, and only 
 });
 
 test("class files over the size cap are not read for a hover", () => {
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-big-"));
+  const dir = tempDir("tabhan-big-");
   writeFileSync(join(dir, "Big.php"), "<?php\n/**\n * A big class.\n */\nclass Big {}\n" + "/".repeat(MAX_SIZE));
   writeFileSync(join(dir, "Small.php"), "<?php\n/**\n * A small class.\n *\n * More.\n */\n#[Attr]\nfinal class Small {}\n");
   assert.equal(tags.docOf(join(dir, "Big.php"), "Big"), "");

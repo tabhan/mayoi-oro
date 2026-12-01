@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { fixtureRepo, runServerResolver } from "./helpers.mjs";
+import { fixtureRepo, runServerResolver, tempDir } from "./helpers.mjs";
 import { Client, places } from "./client.mjs";
 
 const require = createRequire(import.meta.url);
@@ -246,7 +246,7 @@ test("routes: only what the root routing files import", () => {
 test("routes: a file imported twice, glob and brace imports, empty paths", async () => {
   const { mkdtempSync, mkdirSync: mk } = await import("node:fs");
   const { tmpdir } = await import("node:os");
-  const p = mkdtempSync(join(tmpdir(), "tabhan-routes-"));
+  const p = tempDir("tabhan-routes-");
   const w = (rel, text) => { mk(join(p, rel, ".."), { recursive: true }); writeFileSync(join(p, rel), text); };
   w("composer.json", '{"autoload":{"psr-4":{"App\\\\":"src/"}}}');
   w("config/routes.yaml", [

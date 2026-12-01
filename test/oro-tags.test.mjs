@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { fixtureRepo, repo, runServerResolver } from "./helpers.mjs";
+import { fixtureRepo, repo, runServerResolver, tempDir } from "./helpers.mjs";
 import { Client, places } from "./client.mjs";
 
 const require = createRequire(import.meta.url);
@@ -151,7 +151,7 @@ test("oro.json: the definitions for Go to Oro Definition, sorted by name", () =>
   assert.deepEqual(Object.keys(list[0]), ["type", "name", "file", "line"]);
   assert.deepEqual(list.map((s) => s.name), list.map((s) => s.name).sort());
   // Written once per content.
-  const dir = mkdtempSync(join(tmpdir(), "tabhan-oro-json-"));
+  const dir = tempDir("tabhan-oro-json-");
   const state = { text: "" };
   assert.equal(symbols.write(index, dir, state), true);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "oro.json"), "utf8")), list);
