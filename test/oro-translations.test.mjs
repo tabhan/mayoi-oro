@@ -23,7 +23,7 @@ const FLOW = B + "Resources/config/oro/workflows.yml", VALID = B + "Resources/co
 const TWIG = B + "Resources/views/Trans/index.html.twig", TWIG_JS = B + "Resources/views/Trans/js.html.twig";
 const PHP = B + "Provider/Labels.php", SCRIPT = B + "Resources/public/js/hello.js", HTML = B + "Resources/public/templates/hello.html";
 
-let root, index, yaml, twig, js, html;
+let root, index, yaml, twig, html;
 
 before(async () => {
   root = fixtureRepo({ name: "oro" });
@@ -31,14 +31,13 @@ before(async () => {
   await index.build();
   const start = (mode, settings) => new Client(runServerResolver("tabhan-oro." + mode, root, settings), root);
   yaml = start("yaml"); twig = start("twig"); html = start("html");
-  js = start("javascript", { javascriptPath: "no-such-typescript-language-server" });
-  await Promise.all([yaml, twig, html, js].map((c) => c.initialize()));
+  await Promise.all([yaml, twig, html].map((c) => c.initialize()));
   for (const f of [MSG, JS, NAV, GRID, FLOW, VALID]) yaml.open(f, "yaml");
   twig.open(TWIG, "twig"); twig.open(TWIG_JS, "twig");
-  js.open(SCRIPT, "javascript"); html.open(HTML, "html");
+  html.open(HTML, "html");
 });
 
-after(() => { for (const c of [yaml, twig, js, html]) c?.kill(); });
+after(() => { for (const c of [yaml, twig, html]) c?.kill(); });
 
 const def = async (c, rel, needle, off = 3, n = 0) => places(root, await c.request("textDocument/definition", c.at(rel, needle, off, n)));
 const text = (rel) => readFileSync(join(root, rel), "utf8");
@@ -133,16 +132,9 @@ test("php: ->trans() with its domain argument, array options and attribute argum
   assert.deepEqual(dom("    ['message' => 'acme.trans.shared.title']"), ["validators"]);
 });
 
-test("javascript: __('key') and _.__('key') use the configured JavaScript domains", async () => {
+test("the JavaScript domains: the configured list, else TranslationBundle's default", () => {
   assert.deepEqual(trans.jsDomains(index), ["jsmessages", "validators", "workflows"], "app.yml adds workflows");
   assert.deepEqual(trans.jsDomains({ _platform: new Map() }), ["jsmessages", "validators"], "TranslationBundle's default");
-  assert.deepEqual(await def(js, SCRIPT, "__('acme.trans.js.hello')", 6), [JS + ":3"]);
-  assert.deepEqual(await def(js, SCRIPT, "_.__('acme.trans.flow.label')", 8), [WF + ":3"], "a workflows key from JavaScript");
-  assert.deepEqual(await def(js, SCRIPT, "'acme.trans.shared.title'"), [JS + ":4", VAL + ":2", WF + ":5"], "not the messages one");
-  assert.deepEqual(await def(js, SCRIPT, "plain: 'acme.trans.js.hello'", 10), [], "only in a translator call");
-  const h = await js.request("textDocument/hover", js.at(SCRIPT, "'acme.trans.shared.title'", 3));
-  assert.equal(h.contents.value, "**translation** `acme.trans.shared.title`\n- `en` jsmessages: “JS title” — `" + JS + ":4`\n"
-    + "- `en` validators: “Validator title” — `" + VAL + ":2`\n- `en` workflows: “Workflow title” — `" + WF + ":5`");
 });
 
 test("html templates: keys in <% %> open and hover as JavaScript's; other domains only as a fallback", async () => {

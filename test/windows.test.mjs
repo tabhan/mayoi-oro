@@ -37,7 +37,7 @@ test("localResolve: node <script> with the resolver's stdin prints the same laun
     const local = JSON.parse(r.stdout);
     assert.ok(local.command, s.id);
     assert.deepEqual(local, runServerResolver(s.id, root), s.id);
-    if (s.id.endsWith(".javascript") || s.id.endsWith(".yaml")) assert.equal(local.args[3], s.id.split(".").pop(), "the stub sets the mode");
+    if (s.id.endsWith(".yaml")) assert.equal(local.args[3], s.id.split(".").pop(), "the stub sets the mode");
   }
 });
 

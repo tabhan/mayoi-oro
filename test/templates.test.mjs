@@ -2,7 +2,7 @@
 // template lists: the index and lookups in-process, and the real twig server.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
@@ -15,6 +15,7 @@ const { Index } = require("../src/server/index.js");
 const lookup = require("../src/server/lookup.js");
 const twig = require("../src/server/twig.js");
 const platform = require("../src/server/platform.js");
+const jsdata = require("../src/server/jsdata.js");
 const { phpTarget } = require("../src/server/cursor.js");
 
 const CART = "src/Controller/Shop/CartController.php";
@@ -123,6 +124,24 @@ test("bundles.json and templates.json list the bundles and templates for the pic
   assert.deepEqual(by("@AcmeDemo/Notice/list.html.twig"), ["vendor/acme/demo-bundle/src/Resources/views/Notice/list.html.twig"]);
   assert.ok(!items.some((i) => i.label.startsWith("bundles/")), "templates/bundles/ holds overrides, not names");
   assert.equal(new Set(items.map((i) => i.file)).size, items.length, "each file once");
+});
+
+test("js.json holds the bundles by their asset short name for JavaScript plugins", async () => {
+  const js = await until(() => stored("js.json"));
+  assert.deepEqual(js, { v: 1, bundles: { acmedemo: join(root, "vendor/acme/demo-bundle/src") }, publicDir: null, aliases: [], jsDomains: ["jsmessages", "validators"] }); // Oro: the default JavaScript domains
+  assert.equal(jsdata.shortName("AcmeFooBundle"), "acmefoo");
+  assert.equal(jsdata.shortName("App"), "app");
+});
+
+test("js.json names the public folder when there is one, and a platform can add to it", async () => {
+  mkdirSync(join(root, "public"));
+  const saved = platform.jsData;
+  try {
+    assert.equal((await jsdata.build(index)).publicDir, join(root, "public"));
+    platform.jsData = () => ({ aliases: [{ name: "x" }], jsDomains: ["jsmessages"] });
+    const js = await jsdata.build(index);
+    assert.deepEqual([js.v, js.aliases, js.jsDomains, Object.keys(js.bundles)], [1, [{ name: "x" }], ["jsmessages"], ["acmedemo"]]); // the stub replaces the platform's
+  } finally { platform.jsData = saved; }
 });
 
 test("templates.json gains a template saved in the editor", async () => {

@@ -64,7 +64,7 @@ function jsModules(index, out, files) {
   }
 }
 
-const publicName = (b) => b.name.toLowerCase().replace(/bundle$/, "") + "/js";
+const publicName = (b) => assets.shortName(b.name) + "/js";
 
 // Every bundle's Resources/public/js file as [module name, file], listed without blocking.
 async function publicJs(index) {

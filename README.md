@@ -25,43 +25,33 @@ tabhan-php**: Mayoi runs one language server per language, and each of the three
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias),
   volta, fnm and asdf installs. On **Windows** (local folders) it must be on the `PATH` as `node`, which the Node
   installer and nvm-windows do; the plugin also tries nvm-windows' and the installer's folders for its own commands.
-- **Required**, the two language servers the plugin builds on, in one command:
+- **Required**, the language server for PHP files: `npm install -g intelephense`
 
-  ```sh
-  npm install -g intelephense typescript-language-server typescript@5
-  ```
-
-  `typescript@5`: TypeScript 7 no longer ships the `tsserver.js` that typescript-language-server runs. A project
-  with its own TypeScript 5 or 6 in `node_modules` uses that one.
-
-  Intelephense serves PHP files; typescript-language-server (with TypeScript) serves JavaScript files.
-
-Install Node.js and both servers on **every machine that holds the project files**: your own machine for local
+Install Node.js and Intelephense on **every machine that holds the project files**: your own machine for local
 folders, and each SSH host you open folders on (run the command there, in an SSH shell). The servers run where the
 files are, not where the editor is.
 
-If one of them is missing, the plugin still starts, but that language is half served:
+If Intelephense is missing, the plugin still starts, but PHP is half served: Oro and Symfony names in PHP strings
+work; classes, methods, types, hover, references and problems in PHP files do not.
 
-| Missing | What still works | What does not |
-| --- | --- | --- |
-| Intelephense | Oro and Symfony names in PHP strings | Everything else in PHP files: classes, methods, types, hover, references, problems |
-| typescript-language-server | JS module names, translations, `routing.generate()` | Everything else in JS files: variables, functions, members, hover, references, problems |
+JavaScript and TypeScript files are not served by this plugin: install **tabhan-typescript** (0.2.0 or later) for
+module names, imports and `routing.generate()`. It can be installed together with tabhan-oro; see
+[JavaScript](#javascript).
 
-**The plugin offers to install what is missing.** When a folder with a `composer.json` opens, it looks for both
-servers on the folder's machine, where the servers would look: in the folder of the `node` it finds (nvm, volta,
-fnm and asdf included), then on the `PATH`. If one is not there, a notification says so, for example "Intelephense
-and typescript-language-server are not installed on devbox. PHP and JavaScript support needs them.", with an
-**Install** button. The button runs `npm install -g` with the missing packages on that machine (the SSH host for a
+The plugin offers to install what is missing.** When a folder with a `composer.json` opens, it looks for
+Intelephense on the folder's machine, where the server would look: in the folder of the `node` it finds (nvm, volta,
+fnm and asdf included), then on the `PATH`. If it is not there, a notification says so, for example "Intelephense
+is not installed on devbox. PHP support needs it.", with an
+**Install** button. The button runs `npm install -g` with the missing package on that machine (the SSH host for a
 remote folder), shows a spinner while npm runs, and shows npm's error if it fails. Afterwards, restart the servers
 from **Plugins → Show Language Servers** (the notification opens that list), or reopen the folder: a plugin cannot
 restart a language server itself.
 
 - The notification is a toast that goes away after 20 seconds. If you did not answer it, it comes back the next time
-  you open the folder in a new Mayoi session, three times in all for the same missing servers. **Install Missing
+  you open the folder in a new Mayoi session, three times in all for the same missing server. **Install Missing
   Language Servers** in the command palette checks again at any time.
-- A folder without `composer.json` is not checked when it opens. There the plugin looks only once you open a PHP or
-  JavaScript file, and only for the server of that file.
-- With the `path` or `javascriptPath` setting naming another program or path, the plugin checks that one and only
+- A folder without `composer.json` is not checked when it opens. There the plugin looks only once you open a PHP file.
+- With the `path` setting naming another program or path, the plugin checks that one and only
   reports it missing. It never installs over your own choice.
 - Without npm on that machine, the notification shows the command to run instead.
 
@@ -142,9 +132,7 @@ lines not needed for the example are left out.
 | `api.yml`, `api_frontend.yml` | Entity, field, `property_path`, `target_class` | Class, property, other configs of the entity | [API](docs/api.md) |
 | Layout updates, `theme.yml`, block themes | Import, block id, `blockType`, theme, `{% block _x_widget %}` | Import folder, where the block is added, block type class, `theme.yml` | [Layouts](docs/layouts.md) |
 | `jsmodules.yml`, `assets.yml`, Twig | JS module name, `bundles/...` path | The JS, SCSS or image file | [JS modules](docs/layouts.md#js-modules-and-assets) |
-| JavaScript files | Module name in `import`, `require()`, `define([...])`; `routing.generate('route')` | The module's file; the route | [JavaScript](#javascript) |
-| JavaScript files | An imported name (`localeSettings`) and a member of it (`.getNumberFormats`) | The declaration in the module's file | [JavaScript](#javascript) |
-| YAML, Twig, PHP, JavaScript, HTML templates | A translation key: `label: oro.user.first_name.label`, `'key'\|trans`, `->trans('key')`, `__('key')` | The key's line in the translation file, every locale | [Translations](#translations) |
+| YAML, Twig, PHP, HTML templates | A translation key: `label: oro.user.first_name.label`, `'key'\|trans`, `->trans('key')`, `__('key')` | The key's line in the translation file, every locale | [Translations](#translations) |
 | `Resources/translations/*.yml` | A key | The places that use it | [Translations](#translations) |
 | `system_configuration.yml`, `oro_config_value()`, `->get()` | Field, group | The field, the group, its uses | [System configuration](#system-configuration) |
 | `features.yml`, `feature_enabled()` | Feature, toggle, and each listed item | The feature, the field, the route, grid, operation, workflow | [Features](#features) |
@@ -1023,7 +1011,6 @@ Where keys are recognised:
 | YAML and XML config | Any value: `label`, `description`, `title`, `tooltip`, `placeholder`, `entityHint`, `message` and the rest, in datagrids, actions, workflows, navigation, system configuration, API, layouts, forms and validation |
 | Twig | `'key'\|trans`, with or without arguments and domain; `{% trans %}key{% endtrans %}` on one line; any other quoted string that is a key |
 | PHP | `->trans('key')`, array options (`'label' => 'key'`), attribute arguments (`#[ConfigField(defaultValues: ['entity' => ['label' => 'key']])]`), constraint messages; any quoted string that is a key |
-| JavaScript | `__('key')` and `_.__('key')`, the translator of `orotranslation/js/translator`. This works without typescript-language-server |
 | HTML templates | Underscore templates (`Resources/public/templates/**/*.html` and others): `<%- _.__('key') %>`, `<%= __('key') %>` |
 
 A string counts only when it is a key some translation file defines, and only when nothing else claims it: a
@@ -1144,103 +1131,21 @@ is the plugin giving the rows to Mayoi's pick box. The time Mayoi then needs to 
 
 ## JavaScript
 
-The plugin brings the language server for JavaScript files (`.js`, `.mjs`, `.cjs`). It does two things.
+This plugin does not serve JavaScript or TypeScript files. Module names (`oroui/js/mediator`, aliases of
+`jsmodules.yml`), imported names, `routing.generate('route')` and `__('key')` are in **tabhan-typescript 0.2.0 or
+later** (`mayoi plugin install tabhan/mayoi-typescript`), which can be installed together with tabhan-oro. It reads
+this plugin's index from the storage folder: `js.json` (bundles, public folder, aliases, JavaScript translation
+domains), `routes.json` and `translations.json`.
 
-**Module names open the module.** Go to Definition (⌘-click or F12 on Mac, Ctrl-click or F12 on Windows / Linux) on
-a module name opens the file that Oro's webpack build would load, and hover (rest the pointer, or ⌘K ⌘I /
-Ctrl+K Ctrl+I) shows its path. This needs only Node.js. A module name is the string of:
-
-- ES modules: `import x from 'name'`, `import 'name'`, `export ... from 'name'`, `import('name')`;
-- AMD and CommonJS: `require('name')`, and the dependency list of `define([...])` and `require([...])`.
-
-Names are resolved as Oro does it:
-
-| Name | Opens |
-| --- | --- |
-| `oroui/js/mediator` | `Resources/public/js/mediator.js` of OroUIBundle (the bundle's own file, also before `assets:install`) |
-| `oro/datagrid/action/dialog-action` | The target of the alias in a `jsmodules.yml`, also of a layout theme's `config/jsmodules.yml` |
-| `tpl-loader!oroshoppinglist/templates/...html`, `text!...` | The file after the loader prefix |
-| `jquery`, `underscore`, `backbone` | The alias target, else the package's entry file in `node_modules` |
-| `./locale-settings`, `../views/x` | The file next to the current one |
-
-```js
-// ShoppingListBundle/Resources/public/js/datagrid/action/update-configurable-product-action.js
-import mediator from 'oroui/js/mediator';                  // ← platform/UIBundle/Resources/public/js/mediator.js
-import routing from 'routing';                             // ← vendor/friendsofsymfony/jsrouting-bundle/Resources/public/js/router.js
-import DialogAction from 'oro/datagrid/action/dialog-action';
-                                                           // ← an alias: platform/DataGridBundle/Resources/public/js/datagrid/action/dialog-action.js
-import actionsTemplate from 'tpl-loader!oroshoppinglist/templates/datagrid/action/dialog-actions.html';
-                                                           // ← ShoppingListBundle/Resources/public/templates/datagrid/action/dialog-actions.html
-
-    getLink: function() {
-        return routing.generate('oro_shopping_list_frontend_matrix_grid_update', {
-                                                           // ← the route: MatrixGridOrderController::updateAction
-```
-
-```js
-// platform/UIBundle/Resources/public/js/extend/backbone.js
-define(function(require) {
-    const tools = require('oroui/js/tools').default;      // ← platform/UIBundle/Resources/public/js/tools.js
-```
-
-```js
-// platform/UIBundle/Resources/public/lib/chaplin.js
-define(['backbone', 'underscore', 'oroui/js/app/services/load-modules'], function(Backbone, _, loadModules) {
-                                                           // ← each name opens its file: node_modules/backbone/backbone.js, ...
-```
-
-The route name in `routing.generate('...')` opens the route, and hover shows its path and controller, as in PHP and
-Twig. A translation key in `__('...')` or `_.__('...')` opens the translation: see [Translations](#translations).
-Other strings in JavaScript files are not followed.
-
-**Imported names open the module too.** typescript-language-server does not know Oro's module names, so on its own
-it stops at the `import` line. The plugin follows the import:
-
-```js
-// platform/FormBundle/Resources/public/js/validator/number.js
-import localeSettings from 'orolocale/js/locale-settings';
-
-        const numberFormats = localeSettings.getNumberFormats('decimal');
-        //                    ↑ localeSettings   → platform/LocaleBundle/Resources/public/js/locale-settings.js, line 13
-        //                                   ↑ getNumberFormats → the same file, line 293
-```
-
-```js
-// platform/LocaleBundle/Resources/public/js/locale-settings.js
-const localeSettings = {                  // line 13: where "export default localeSettings;" (line 436) leads
-    getNumberFormats: function(style) {   // line 293
-```
-
-- An imported name (`import X from`, `import {X} from`, `const X = require(...)`, an AMD `define([...],
-  function(X)`) opens the module's file at the declaration behind the export. `export default X;` is followed to
-  where `X` is declared; a named import opens the `export` of that name.
-- A member of an imported name opens the line that defines it in that module: a property or a method of the
-  exported object or class, also inside `BaseView.extend({...})`, or `X.prototype.name =`. This is one level deep:
-  in `a.b.c`, `b` is found and `c` is not, and inherited members are not looked up in the parent module.
-- Hover adds the module, the file and line, and the target line.
-- typescript-language-server's own answer is kept whenever it leaves the file. The plugin steps in when the answer
-  is empty or stops at the import line.
+What stays here: the translation keys used in JavaScript files and underscore templates still list those places as
+uses of a key (**Find References** on a key), JS modules are in the **Go to Oro Definition** search, and module
+names in YAML and Twig (`jsmodules.yml`, `data-page-component-module`) open the file, see
+[JS modules](docs/layouts.md#js-modules-and-assets).
 
 **HTML templates.** The plugin also serves `.html` files, for the underscore templates under
 `Resources/public/templates/`: a translation key in `<%- _.__('key') %>` or `<%= __('key') %>` opens the translation
 and hover shows its text. Nothing else in HTML files is answered. No other plugin's HTML language server can run
 alongside it (Mayoi runs one server per language; Mayoi has none built in).
-
-**Everything else comes from typescript-language-server**, which must be installed on the machine that holds the
-files (see [Prerequisites](#prerequisites)): Go to Definition on variables, functions and members, hover, Find References (⇧F12 / Shift+F12), problems
-and symbols. The plugin starts it and passes its answers through. Install it with:
-
-```sh
-npm install -g typescript-language-server typescript@5
-```
-
-then restart the server from **Plugins → Show Language Servers**. Without it, module names, imported names,
-translation keys and `routing.generate()` still work and nothing else does; **Plugins → Show Plugin Log** has a
-line that says so.
-
-Mayoi's built-in **TypeScript** plugin also serves JavaScript, and Mayoi runs one server per language. The built-in
-plugin is off by default: leave it off. When it is on, Mayoi uses it for JavaScript files (built-in plugins come
-first) and the module names above do not open.
 
 ## Rebuild Index
 
@@ -1267,7 +1172,7 @@ followed by `fail` and the reason when the build failed. In SSH folders the serv
 same.
 
 Mayoi starts a language server only when a file of its language opens, and a plugin cannot start one. So when no
-PHP, YAML, XML, Twig, JavaScript or HTML file was opened in the folder since Mayoi started, there is no server to
+PHP, YAML, XML, Twig or HTML file was opened in the folder since Mayoi started, there is no server to
 wait for, and the command builds the index itself at once: it runs the servers' script once on the folder's
 machine, which writes the same lists and ends. It does the same when a server should be running but does not answer
 within 10 seconds. **Go to Oro Definition** builds the index this way when a list it needs is missing, so it works
@@ -1339,7 +1244,7 @@ it, ⌘; then Enter opens it again.
 - Translations: only YAML translation files are read (no XLIFF, no translations stored in the database). Keys built
   in code (`'oro.user.' ~ name ~ '.label'`) and keys Oro derives from entity and field names are not followed. A
   `{% trans %}` block must sit on one line. The domain is taken from the place as the
-  [table](#translations) says, not from the code that finally translates the string. In JavaScript only
+  [table](#translations) says, not from the code that finally translates the string. In underscore templates only
   `__('key')` and `_.__('key')` are read. Uses in PHP are searched in the project's `src/` only.
 - System configuration: in PHP, a field name held in a constant (`->get(self::KEY)`,
   `Configuration::getConfigKeyByName('x')`) is not followed. Settings are read from
@@ -1350,20 +1255,6 @@ it, ⌘; then Enter opens it again.
 
 **API, layouts and assets:** see the end of [docs/api.md](docs/api.md#limitations) and
 [docs/layouts.md](docs/layouts.md#limitations).
-
-**JavaScript**
-
-- typescript-language-server does not know Oro's module names, so it reports no types across such imports. The
-  plugin follows an imported name and its direct members into the module (see [JavaScript](#javascript)); deeper
-  chains (`a.b.c`), members inherited from a parent module, and names re-exported through another module are not
-  followed.
-- A module replaced through the `map` section of a `jsmodules.yml` opens the original module, not the replacement.
-- Module names in template literals, and in calls other than the ones listed (`loadModules('name')`), are not
-  followed. Module names in Twig (`data-page-component-module`) are covered by
-  [JS modules](docs/layouts.md#js-modules-and-assets).
-- TypeScript files (`.ts`, `.tsx`) and `.jsx` files are not served by this plugin.
-- The first click on a module name after the server starts waits for the index (about two seconds on a large
-  project).
 
 **Editor (Mayoi)**
 
@@ -1386,9 +1277,6 @@ Set these under `plugins.tabhan-oro` in settings.json, or on the Plugins page of
 | `storagePath` | `.mayoi/tabhan-oro` | Where the index cache and the servers' script go, relative to the project or absolute |
 | `autoExcludeCache` | `true` | Add the cache folder to `.git/info/exclude`, so Git ignores it |
 | `maxMemory` | `0` | Node heap limit for Intelephense, in MB. `0` keeps Node's default |
-| `javascriptPath` | `typescript-language-server` | The typescript-language-server program for JavaScript files, by name or path. When it is not found, only module names and `routing.generate()` work |
-| `javascriptArgs` | `["--stdio"]` | Its arguments |
-| `tsserverPath` | empty | The `tsserver.js` of a TypeScript 5 or 6, when the project has none in `node_modules` and none is installed next to typescript-language-server |
 | `openFileExcludes` | `["var", "public/media", "public/bundles"]` | Globs left out of the **File (incl. vendor)** search |
 
 The Composer vendor directory is always indexed, even when Git ignores it. It is read from `COMPOSER_VENDOR_DIR`,
@@ -1427,18 +1315,18 @@ request, and used from the one after it).
   later start reads only the files that changed and is ready in under a second. Servers that start together share
   the first build: one reads the files, the others wait for its `index-<hash>.json`.
 - No request waits for the index. Until it is there, the Symfony and Oro answers are missing (a server of the
-  plugin waits up to 1.2 s for it before it answers with nothing), and PHP and JavaScript answers come from
-  Intelephense and typescript-language-server alone. The same holds during **Rebuild Index**: the servers answer
+  plugin waits up to 1.2 s for it before it answers with nothing), and PHP answers come from
+  Intelephense alone. The same holds during **Rebuild Index**: the servers answer
   from the index they have until the new one is complete.
 - The places that use a name (**Find References** on a template, route, translation key, datagrid, ACL resource,
-  configuration field …) come from one scan of the templates, the PHP and JavaScript files and the config files
+  configuration field …) come from one scan of the templates, the PHP files, the bundles' JavaScript and HTML templates and the config files
   (13,000 files, 1.4 s there). It starts a second after the index is ready, is kept per file, and reads again only
   the files that changed.
 - One server of a folder writes the files of the **Go to** commands (`routes.json`, `oro.json`, `classes.json` …);
   the file `writer` in the storage folder names it.
-- When Intelephense or typescript-language-server ends, the plugin starts it again once and says so in the plugin
+- When Intelephense ends, the plugin starts it again once and says so in the plugin
   log. When it ends again, the Symfony and Oro answers remain; restart the server from **Plugins → Show Language
-  Servers** to get the PHP or JavaScript features back.
+  Servers** to get the PHP features back.
 - Each server of the plugin takes 160 to 190 MB of memory on that project, the one that writes the files about
   300 MB.
 

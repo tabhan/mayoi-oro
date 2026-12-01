@@ -1,10 +1,8 @@
-// Entry: node server.js <yaml|xml|twig|php|javascript|html|index> [root]
+// Entry: node server.js <yaml|xml|twig|php|html|index> [root]
 // html: a server for a platform's HTML templates; it answers only what platform.target finds.
 // yaml, xml, twig: a language server for config files and templates.
 // php: a proxy in front of Intelephense (TABHAN_SYMFONY_UPSTREAM holds its
 // launch as JSON) that answers Symfony lookups and forwards everything else.
-// javascript: the same proxy in front of typescript-language-server for
-// module names; a server of its own when that program is not installed.
 "use strict";
 const cp = require("child_process");
 const fs = require("fs");
@@ -14,10 +12,10 @@ const { applyChanges, toPath } = require("./text");
 const { Index } = require("./index");
 const cursor = require("./cursor");
 const lookup = require("./lookup");
-const js = require("./js");
 const platform = require("./platform");
 const classes = require("./classes");
 const twig = require("./twig");
+const jsdata = require("./jsdata");
 const { MAX_LINE } = require("./files");
 
 const mode = process.argv[2] || "yaml";
@@ -90,7 +88,7 @@ async function writeLists() {
   await writeChanged("templates.json", templates.text);
 }
 
-// routes.json for the Go to Route command, the lists above, and the platform's files
+// routes.json for the Go to Route command, js.json for JavaScript plugins, the lists above, and the platform's files
 // (afterIndex): about a second after the index changed, by the server that holds the lease.
 // One run at a time; force: also without the lease, and what did not change.
 let sideTimer = null, sideRun = Promise.resolve(), routesOf = null;
@@ -100,6 +98,7 @@ function writeSide(force) {
     if (!index || !index.isReady || !force && !holdsLease()) return;
     if (force) { written.clear(); routesOf = null; templates = null; }
     try { await writeLists(); } catch (e) { log("cannot write the bundle and template lists: " + e.message); }
+    try { await writeChanged("js.json", JSON.stringify(await jsdata.build(index))); } catch (e) { log("cannot write js.json: " + e.message); }
     try { if (platform.afterIndex) await platform.afterIndex(index, storage, !!force); } catch (e) { log("afterIndex: " + (e && e.stack || e)); }
     try {
       const routes = index.routes;
@@ -256,8 +255,8 @@ function startIndex(rootUri, rootPath) {
 
 // html has no targets of its own: a platform may read its templates (platform.target).
 const targetOf = { yaml: cursor.yamlTarget, xml: cursor.xmlTarget, php: cursor.phpTarget, twig: cursor.twigTarget,
-  javascript: js.target, html: () => null }[mode];
-const proxied = mode === "php" || mode === "javascript" && !!process.env.TABHAN_SYMFONY_UPSTREAM;
+  html: () => null }[mode];
+const proxied = mode === "php";
 
 // How long a request waits for an index that is still building before it is answered
 // without it (the proxies: with the upstream server's answer alone). A start from the parse
@@ -290,7 +289,7 @@ async function target(params) {
     return t || (mode === "twig" ? twig.fileTarget(params.position, file) : null);
   };
   if (!index.isReady) {
-    if (proxied && !find() && !js.stringAt(text, params.position)) return { t: null };
+    if (proxied && !find() && !cursor.stringAt(text, params.position)) return { t: null };
     await Promise.race([index.build().catch(() => {}), delay(proxied ? INDEX_WAIT.proxy : INDEX_WAIT.own)]);
     if (!index.isReady) return { t: null };
   }
@@ -307,13 +306,13 @@ function trackDocument(m) {
   else if (m.method === "textDocument/didClose") { docs.delete(td.uri); docInfo.delete(td.uri); }
   else return;
   if (docInfo.has(td.uri) && td.version !== undefined) docInfo.get(td.uri).version = td.version;
-  if (mode !== "php" && mode !== "javascript" && index) {
+  if (mode !== "php" && index) {
     const f = toPath(td.uri);
     if (f) index.setOpen(f, docs.has(td.uri) ? docs.get(td.uri) : null);
   }
 }
 
-// ---- yaml / xml / twig, javascript on its own: own server ----
+// ---- yaml / xml / twig: own server ----
 async function handle(m) {
   switch (m.method) {
     case "initialize":
@@ -344,7 +343,6 @@ const key = (id) => JSON.stringify(id);
 const CANCELLED = -32800; // LSP RequestCancelled
 
 function serve() {
-  if (mode === "javascript") log("typescript-language-server not found: module names only (npm install -g typescript-language-server typescript@5)");
   const cancels = new Map(); // request id -> ends the request as cancelled
   process.stdout.on("error", () => process.exit(0)); // the editor is gone
   reader(process.stdin, (m) => {
@@ -373,7 +371,7 @@ function serve() {
   });
 }
 
-// ---- php, javascript: proxy ----
+// ---- php: proxy ----
 // Every message goes on to the upstream server at once, in the order it came. For
 // definition, hover and references our own answer is worked out beside it and joined with
 // the upstream's when that arrives. Nothing waits behind the index or another request.
@@ -389,16 +387,6 @@ async function ours(m) {
   if (m.method === "textDocument/definition") {
     const locs = await lookup.definitionsOf(index, t, file);
     if (!locs.length) return null;
-    if (t.kind === "jsImport" || t.kind === "jsModule" && !lookup.jsModule(index, t, file).own) {
-      // Node's rules are the upstream server's too: its answer wins, ours is for when it has none.
-      // For a name a module gave, none also means it stopped at the import in this file.
-      return { result: locs, join: (r) => {
-        const got = r.error || !r.result ? [] : [].concat(r.result);
-        const stuck = (l) => t.kind === "jsImport" && (l.uri || l.targetUri) === m.params.textDocument.uri
-          && ((l.targetSelectionRange || l.range).start.line >= t.line && (l.targetSelectionRange || l.range).start.line <= t.endLine);
-        return got.length && !got.every(stuck) ? r : { id: m.id, result: locs };
-      } };
-    }
     return { result: locs, alone: true }; // ours is the answer
   }
   if (t.kind === "maybeService" && !index.service(t.id).length && !index.param(t.id).length && !index.route(t.id).length) return null;

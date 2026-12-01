@@ -20,9 +20,8 @@ test("manifest declares the php, yaml and xml servers with resolve", () => {
   const servers = manifest.contributes.languageServers;
   assert.deepEqual(servers.map((s) => [s.id, s.languages]),
     [["tabhan-oro.php", ["php"]], ["tabhan-oro.yaml", ["yaml"]], ["tabhan-oro.xml", ["xml"]], ["tabhan-oro.twig", ["twig"]],
-      ["tabhan-oro.javascript", ["javascript"]], ["tabhan-oro.html", ["html"]]]);
+      ["tabhan-oro.html", ["html"]]]);
   assert.equal(servers[0].install, "npm install -g intelephense");
-  assert.equal(servers[4].install, "npm install -g typescript-language-server typescript@5");
   for (const s of servers) {
     assert.ok(s.id.startsWith("tabhan-oro."));
     assert.equal(s.command, undefined, "command and resolve are exclusive");

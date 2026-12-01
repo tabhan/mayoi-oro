@@ -98,8 +98,9 @@ module.exports = {
 }
 
 // ---- Translations (translations.js): keys of the translation files, and the strings that are
-// known keys wherever nothing above claims them. JavaScript and HTML templates (underscore
-// templates of Resources/public) translate with __('key') in the JavaScript domains.
+// known keys wherever nothing above claims them. HTML templates (underscore templates of
+// Resources/public) translate with __('key') in the JavaScript domains; JavaScript files are
+// tabhan-typescript's.
 const trans = require("./translations");
 {
   const prev = Object.assign({}, module.exports);
@@ -127,17 +128,9 @@ const trans = require("./translations");
   });
 }
 
-// ---- JavaScript files: module names open as Oro's webpack config resolves them (jsModule); of the
-// other strings only routing.generate('route') and __('translation.key') are read, so that no
-// config name is guessed in code.
-{
-  const target = module.exports.target;
-  Object.assign(module.exports, {
-    jsModule: (index, name) => assets.jsModule(index, name),
-    target: (lang, text, pos, ...rest) => (lang === "javascript" ? assets.jsTarget(text, pos) || trans.target(lang, text, pos, ...rest)
-      : target(lang, text, pos, ...rest)),
-  });
-}
+// ---- js.json (jsdata.js, from tabhan-symfony): the bundles, public folder, aliases and translation
+// domains tabhan-typescript needs; assets.jsData and translations.jsDomains hold the rules.
+module.exports.jsData = (index) => Object.assign(assets.jsData(index), { jsDomains: trans.jsDomains(index) });
 
 // ---- Bundles (bundles.js): #[Layout] and the layout folder of a route, public files in PHP,
 // a bundle's class, widget container templates; and the places that configure a class

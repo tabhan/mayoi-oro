@@ -38,17 +38,53 @@ cannot be reused; use it only as a feature list. Candidate features:
 Prioritize with the user before building; ship small features one at a time. Reuse what tabhan-php and
 tabhan-symfony already provide instead of duplicating it.
 
-## JavaScript (decided 2026-12-01)
+## JavaScript (decided 2026-12-01; changed 2026-12-01)
 
-- Server `tabhan-oro.javascript` comes from tabhan-symfony (proxy in front of typescript-language-server, own
-  server without it). Oro's part is in `src/server/platform.js`: `jsModule` (-> `assets.jsModule`: aliases, bundle
-  public folders, loader prefixes; relative names are left to Node's rules) and, for `lang === "javascript"`,
-  `target` reads only `routing.generate('route')` (`assets.jsTarget`); no other Oro name is guessed in JS code.
-- Not done: following an imported identifier into the Oro module (tsserver stops at the import line), `map`
-  replacements of jsmodules.yml, a generated jsconfig.json with `paths`.
+- No JavaScript server here any more: Mayoi runs one server per language (the first enabled plugin by name; plugins
+  cannot be enabled per folder), so JavaScript, TypeScript and `.feature` files belong to tabhan-typescript
+  (>= 0.2.0), which reads `js.json`, `routes.json` and `translations.json` from this plugin's storage folder (see
+  "Files other plugins read"). Removed: the `tabhan-oro.javascript` server, `platform.jsModule`, the JS branch of
+  `platform.target` (`routing.generate`, `__('key')` in JavaScript), `assets.jsModule` / `jsTarget`, the settings
+  `javascriptPath`, `javascriptArgs`, `tsserverPath`, the typescript-language-server install prompt, and the tests of
+  these. tabhan-oro and tabhan-typescript can be installed together.
+- Kept: `assets.moduleFile` (YAML/Twig module names, layouts, oro.json `JS module` entries), the `html` server
+  (underscore templates: translation keys), and the usage scan of `Resources/public/**/*.js|html` (a key's references
+  list the JavaScript that uses it).
+- Not done: `map` replacements of jsmodules.yml.
 - The resolver (~110 KB per server) is passed as arguments of 24,000 characters that a one-line script joins
   (tabhan-symfony's `scripts/build.mjs`): Linux allows one argument 128 KiB. test/manifest.test.mjs keeps every
   argument under 32 KB.
+
+## Files other plugins read
+
+The generic contract (who writes, when, `js.json` and `routes.json` formats) is in tabhan-symfony's CLAUDE.md, same
+section; it holds here too, with the storage folder `<root>/.mayoi/tabhan-oro/`. Oro fills `js.json` through
+`platform.jsData` (`assets.jsData` plus `translations.jsDomains`) and writes two more files from `symbols.afterIndex`.
+
+- `js.json` in Oro (`src/server/assets.js`, same rules as `moduleFile`):
+  - `bundles`: key = `shortName(b.name)` = `bundleName.toLowerCase().replace(/bundle$/, "")` (assets.js:
+    `const shortName = (bundleName) => bundleName.toLowerCase().replace(/bundle$/, "")`, also used by `bundlesOf`,
+    which `publicFile` calls with the first segment of a module name, `name.slice(0, i)`); `OroUIBundle` -> `oroui`.
+    Value = the bundle's directory; a module `<short>/<rest>` is `<dir>/Resources/public/<rest>` tried with
+    `["", ".js", ".ts", "/index.js"]`. When two bundles share a short name `moduleFile` tries each in index order and
+    takes the first that has the file; `js.json` keeps only the first.
+  - `publicDir`: `<root>/public` when it is a folder (else `null`; Oro has no `web/`): the fallback is
+    `public/bundles/<short>/<rest>` (installed assets), when no bundle's own file exists.
+  - `aliases`: every `aliases:` entry of `Resources/config/jsmodules.yml`, `Resources/config/oro/jsmodules.yml` and
+    `Resources/views/layouts/<theme>/config/jsmodules.yml` (regexp `JSMODULES` in assets.js) as
+    `{name, target, prefix, file, line}`: `name` is the key without a trailing `$`, `prefix` is `false` when the key
+    ended in `$` (exact) and `true` otherwise, `target` the value as written, `file` relative to the project root,
+    `line` 0-based; sorted by file, line, name. Rule (assets.js `alias()`): an alias applies to the name equal to
+    `name` (exact and prefix ones alike, unless `target === name`); a prefix alias also applies to `name + "/rest"`,
+    giving `target + "/rest"`, trying the longest prefix first; the result is resolved again (up to 5 times) before
+    the bundle/public lookup; loader prefixes (`text!`) and a trailing `$` are stripped from the name first.
+  - `jsDomains`: `oro_translation.js_translation.domains` as `app.yml` and the project's config set them, else
+    `["jsmessages","validators"]`.
+- `oro.json`: `[{type, name, file, line}]` (file relative to the project, line 0-based); type `JS module` entries are
+  `<short>/js/...` for every `Resources/public/js/**.js` of a bundle and every exact alias with its file.
+- `translations.json`: `[[file, locale, domain, [[key, line, value]]]]`: one entry per translation file
+  (`Resources/translations/<domain>.<locale>.yml`, `translations/`), `file` relative to the project, `line` 0-based,
+  `value` cut to 80 characters; `en` files first, then by locale and file; keys sorted by line.
 
 ## Decided 2026-12-01
 
@@ -58,14 +94,13 @@ tabhan-symfony already provide instead of duplicating it.
   `index` mode through `plugin/launch.mjs`).
 - Rebuild Index ⇧⌘; / Ctrl+Shift+; comes from tabhan-symfony (trigger file `reindex` in the storage folder).
 - Translations: keys of `Resources/translations/<domain>.<locale>.yml` and `translations/` are platform defs of
-  kind `trans`; a known key in YAML/Twig/PHP/JS/HTML strings is a target when nothing else claims it; the domain
+  kind `trans`; a known key in YAML/Twig/PHP/HTML strings is a target when nothing else claims it (JS files: tabhan-typescript; the usage scan still reads them); the domain
   comes from the place (Twig/PHP argument, workflows files, validators, JS domains), with a fallback to any domain.
   JS domains are `oro_translation.js_translation.domains` (default `jsmessages`, `validators`; no bundle of
   OroCommerce 7.0 adds `workflows`).
 - `tabhan-oro.html` language server (mode `html` of the shared server) for underscore templates: translation keys
   only.
-- Install prompt for missing language servers comes from tabhan-php (`requirePrograms`), typescript-language-server
-  added by tabhan-symfony.
+- Install prompt for missing language servers comes from tabhan-php (`requirePrograms`): Intelephense only.
 
 - Bundle-aware navigation (decided 2026-12-01; scope item C). Generic parts live in tabhan-symfony (first line of
   a Twig file = the file: override ↔ original, uses incl. controllers; `#[Template]` without a name;

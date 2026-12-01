@@ -13,7 +13,6 @@ const fs = require("fs");
 const path = require("path");
 const yaml = require("./yaml");
 const { scalarAt } = require("./cursor");
-const js = require("./js");
 const { MAX_LINE } = require("./files");
 
 const posix = (f) => f.split(path.sep).join("/");
@@ -22,7 +21,6 @@ const JS_DEFAULT = ["jsmessages", "validators"]; // TranslationBundle's Configur
 // Translation keys in strings have dots: word characters, dots and hyphens, a dot inside, a
 // word character at each end. Checked in steps: as one pattern it ran for seconds on long strings.
 const isKey = (s) => s.length <= 300 && s.includes(".") && /^[\w][\w.\-]*$/.test(s) && /[\w]$/.test(s);
-const KEY = { test: isKey };
 
 // {domain, locale} of a translations file, or null.
 function fileInfo(file) {
@@ -151,7 +149,7 @@ function thirdArg(s) {
 
 // The domains of a string at {start, end} (columns of its text) in a line of file.
 function domainsOf(lang, text, line, lineNo, start, end, file, index) {
-  if (lang === "javascript" || lang === "html") return "js";
+  if (lang === "html") return "js";
   const after = line.slice(end + 1), before = line.slice(0, Math.max(start - 1, 0));
   const f = posix(file);
   if (lang === "twig") {
@@ -201,14 +199,8 @@ function choiceKey(text, pos, index) {
   return { kind: "trans", name: l.key, domains: ["messages"] };
 }
 
-const CALL = /(?<![\w$.])(?:_\.)?__\(\s*$/;
 
 function target(lang, text, pos, file, index, base) {
-  if (lang === "javascript") {
-    // The text alone decides (the index may still be building): __('x') and _.__('x').
-    const s = js.stringAt(text, pos);
-    return s && CALL.test(s.before) && KEY.test(s.text) ? { kind: "trans", name: s.text, domains: "js" } : null;
-  }
   if (lang === "yaml" && fileInfo(file)) return inFile(index, file, text, pos);
   if (lang === "xml" && !base) return null;
   if (lang === "yaml") { const c = choiceKey(text, pos, index); if (c) return c; }

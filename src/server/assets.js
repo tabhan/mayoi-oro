@@ -7,7 +7,6 @@
 const fs = require("fs");
 const path = require("path");
 const yaml = require("./yaml");
-const js = require("./js");
 
 const posix = (f) => f.split(path.sep).join("/");
 const JSMODULES = /\/(Resources\/config(\/oro)?|layouts\/[^/]+\/config)\/jsmodules\.yml$/;
@@ -59,14 +58,18 @@ function alias(index, name) {
   return null;
 }
 
-// Bundles by their public name: OroUIBundle is "oroui".
+// A bundle's public name: OroUIBundle is "oroui".
+const shortName = (bundleName) => bundleName.toLowerCase().replace(/bundle$/, "");
+function isDir(p) { try { return fs.statSync(p).isDirectory(); } catch (e) { return false; } }
+
+// Bundles by their public name.
 const names = new WeakMap();
 function bundlesOf(index, short) {
   let m = names.get(index.bundles);
   if (!m) {
     m = new Map();
     for (const b of index.bundles) {
-      const k = b.name.toLowerCase().replace(/bundle$/, "");
+      const k = shortName(b.name);
       if (!m.has(k)) m.set(k, []);
       m.get(k).push(b);
     }
@@ -122,16 +125,27 @@ function fileOf(index, s, file) {
   return MODULE.test(s) ? moduleFile(index, s) : null;
 }
 
-// A module name of a JavaScript file, as Oro's webpack config resolves it:
-// aliases, a bundle's public folder, node_modules. Relative names are Node's.
-function jsModule(index, name) {
-  return name.startsWith(".") ? null : moduleFile(index, name);
+// js.json for tabhan-typescript (platform.jsData; format in CLAUDE.md, "Files other plugins read"): the
+// inputs of moduleFile above. bundles: short name -> bundle directory (first of the index order for a
+// name two bundles share; moduleFile tries all in turn), publicDir: public/ (publicFile's fallback
+// public/bundles/<short>/), aliases: every js.alias entry as {name, target, prefix, file, line}.
+function jsData(index) {
+  const bundles = {};
+  for (const b of index.bundles) {
+    const k = shortName(b.name);
+    if (!Object.prototype.hasOwnProperty.call(bundles, k)) bundles[k] = b.dir;
+  }
+  const pub = path.join(index.root, "public");
+  const aliases = [];
+  for (const defs of (index._platform && index._platform.get("js.alias") || new Map()).values()) {
+    for (const d of defs) {
+      const rel = path.relative(index.root, d.file);
+      aliases.push({ name: d.name, target: d.target, prefix: !d.exact, file: rel.startsWith("..") ? d.file : rel.split(path.sep).join("/"), line: d.line });
+    }
+  }
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  aliases.sort((a, b) => cmp(a.file, b.file) || a.line - b.line || cmp(a.name, b.name));
+  return { bundles, publicDir: isDir(pub) ? pub : null, aliases };
 }
 
-// In a JavaScript file: routing.generate('route_name') (FOSJsRouting) names a route.
-function jsTarget(text, pos) {
-  const s = js.stringAt(text, pos);
-  return s && /\brouting\.generate\(\s*$/.test(s.before) && /^[\w.-]+$/.test(s.text) ? { kind: "route", id: s.text } : null;
-}
-
-module.exports = { jsModule, jsTarget, extraFiles, indexFile, isJsmodulesFile, isAssetsFile, bundleFile, moduleFile, fileOf, alias };
+module.exports = { jsData, shortName, extraFiles, indexFile, isJsmodulesFile, isAssetsFile, bundleFile, moduleFile, fileOf, alias };
