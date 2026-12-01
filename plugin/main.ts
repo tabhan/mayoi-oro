@@ -3,10 +3,15 @@
 // leaves out when Git ignores it.
 import { commands, events, process, settings, storage, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
-import { LIST_SCRIPT, excludeEre, fileItems, parseListing, remember, vendorDir } from "./files.mjs";
+import { LIST_NODE, LIST_SCRIPT, excludeEre, fileItems, parseListing, remember, vendorDir } from "./files.mjs";
 import { LAUNCHER } from "./launch.mjs";
+import { createRunner } from "./node.mjs";
 import { pickLarge, timer } from "./pick.mjs";
 import { CHECK, asked, forLanguage, missing, missingKey, npmError, report, shouldAsk, wanted } from "./programs.mjs";
+
+// Runs scripts on the folder's machine: with sh, or with node itself where there is no sh (Windows).
+// Exported for plugins built on this one.
+export const runner = createRunner((command: string, args: string[], opts: unknown) => process.run(command, args, opts), LAUNCHER, PREFIX);
 
 const RECENT = "recentFiles";
 type Item = { label: string };
@@ -29,7 +34,8 @@ function vendorOf(root: string) {
 // Runs the listing script in root (process.run runs there; paths are relative to it).
 async function listing(root: string, parts: string, ere: string) {
   const t = timer();
-  const r = await process.run("sh", ["-c", LIST_SCRIPT, PREFIX, await vendorOf(root), parts, ere], { cwd: root, timeout: 120000 });
+  const vendor = await vendorOf(root);
+  const r = await runner.twin(["-c", LIST_SCRIPT, PREFIX, vendor, parts, ere], LIST_NODE, [vendor, parts, ere], { cwd: root, timeout: 120000 });
   if (r.code !== 0 || !r.stdout) throw new Error(r.stderr.trim() || "listing files failed");
   t.lap("list");
   const out = parseListing(r.stdout);
@@ -159,7 +165,7 @@ requirePrograms([{ name: "intelephense", label: "Intelephense", setting: "path",
 
 // node -e <script> <args> on the folder's machine, with the node the servers' launcher finds.
 function node(root: string, script: string, args: string[], timeout: number) {
-  return process.run("sh", ["-c", LAUNCHER, PREFIX, script].concat(args), { cwd: root, timeout });
+  return runner.node(script, args, { cwd: root, timeout });
 }
 
 const ASKED = "missingProgramsPrompts";
@@ -220,8 +226,11 @@ async function check(ask: boolean, language: string) {
       return;
     }
     // npm with node's folder on its PATH: its "#!/usr/bin/env node" line may find none otherwise.
+    // On Windows npm is npm.cmd, which only a shell starts.
     const run = "const path = require('path'); const env = Object.assign({}, process.env, { PATH: path.dirname(process.execPath) + path.delimiter + (process.env.PATH || '') });"
-      + " const r = require('child_process').spawnSync(process.argv[1], process.argv.slice(2), { stdio: 'inherit', env }); process.exit(r.status === null ? 1 : r.status);";
+      + " const bat = /\\.(cmd|bat)$/i.test(process.argv[1]);"
+      + " const r = require('child_process').spawnSync(bat ? '\"' + process.argv[1] + '\"' : process.argv[1], process.argv.slice(2), { stdio: 'inherit', env, shell: bat });"
+      + " process.exit(r.status === null ? 1 : r.status);";
     const done = await window.progress("Installing " + packages.join(", ") + "…",
       () => node(root, run, [env.npm, "install", "-g"].concat(packages), 600000));
     if (done.code !== 0) {

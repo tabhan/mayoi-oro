@@ -1,6 +1,7 @@
 // Mayoi language-server resolver for Intelephense.
 // Embedded into plugin.json by scripts/build.mjs; src/launch.sh finds node and runs it as `node -e <this>` on
-// the workspace's machine (local or SSH host). Reads {root, settings} on stdin
+// an SSH host or a folder with a POSIX shell. A local folder runs this file itself (manifest localResolve:
+// `node src/resolve.js`), which is what Windows needs: it has no sh. Reads {root, settings} on stdin
 // and prints one JSON launch description. Must not contain a dollar sign
 // followed by a brace: Mayoi would substitute it as a setting reference.
 const fs = require("fs");
@@ -49,7 +50,7 @@ function isAncestorOrSame(dir, sub) {
 function gitIgnored(root, vendor) {
   const out = git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]);
   if (out === null) return null;
-  const vendorRel = path.isAbsolute(vendor) ? path.relative(root, vendor) : vendor;
+  const vendorRel = (path.isAbsolute(vendor) ? path.relative(root, vendor) : vendor).split(path.sep).join("/");
   return out.split("\0").filter(Boolean).filter((p) => {
     const dir = p.endsWith("/");
     if (!dir && !p.endsWith(".php")) return false;
@@ -80,11 +81,15 @@ function addCacheExclude(root, storage) {
   } catch (e) { /* read-only repository: leave it */ }
 }
 
-function findProgram(name, dirs) {
+// On Windows an npm program is a name.cmd file: try the PATHEXT extensions too.
+function findProgram(name, dirs, env) {
   if (name.includes("/") || name.includes("\\")) return name;
+  const exts = process.platform === "win32" ? [""].concat(((env && env.PATHEXT) || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)) : [""];
   for (const dir of dirs) {
-    const p = path.join(dir, name);
-    try { fs.accessSync(p, fs.constants.X_OK); return p; } catch (e) { /* next */ }
+    for (const ext of exts) {
+      const p = path.join(dir, name + ext);
+      try { if (fs.statSync(p).isFile()) { fs.accessSync(p, fs.constants.X_OK); return p; } } catch (e) { /* next */ }
+    }
   }
   return null;
 }
@@ -100,7 +105,7 @@ function resolve(input, env) {
   const nodeDir = path.dirname(process.execPath);
   const searchPath = [nodeDir].concat((env.PATH || "").split(path.delimiter)).filter(Boolean);
   const name = opt("path", "intelephense");
-  const program = findProgram(name, searchPath) || name;
+  const program = findProgram(name, searchPath, env) || name;
   const args = opt("args", ["--stdio"]);
   const maxMemory = Number(opt("maxMemory", 0));
   const launchEnv = { PATH: searchPath.join(path.delimiter) };

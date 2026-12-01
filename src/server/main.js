@@ -457,7 +457,9 @@ function proxy() {
   }
 
   function start() {
-    child = cp.spawn(up.command, up.args || [], { env: Object.assign({}, process.env, up.env || {}), stdio: ["pipe", "pipe", "inherit"] });
+    // On Windows an npm program is a .cmd file, which only a shell starts (the quotes keep a path with spaces whole).
+    const bat = process.platform === "win32" && /\.(cmd|bat)$/i.test(up.command);
+    child = cp.spawn(bat ? '"' + up.command + '"' : up.command, up.args || [], { env: Object.assign({}, process.env, up.env || {}), stdio: ["pipe", "pipe", "inherit"], shell: bat });
     running = true;
     const me = child;
     child.on("error", (e) => {
