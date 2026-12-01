@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { fixtureRepo, runServerResolver } from "./helpers.mjs";
 import { Client, places } from "./client.mjs";
 import { LAUNCHER, RESOLVER, resolverArgs } from "../plugin/launch.mjs";
+import { PREFIX } from "../plugin/id.mjs";
 import { classItems, declarationLine } from "../plugin/classes.mjs";
 
 const require = createRequire(import.meta.url);
@@ -106,7 +107,7 @@ test("mode index: the resolver and the server build the index files without a la
   const launch = JSON.parse(r.stdout);
   assert.equal(launch.args.at(-2), "index");
   // As plugin/symfony.ts runs it: process.run takes no environment, env sets the launch's.
-  assert.equal(launch.env.TABHAN_PLUGIN, "tabhan-symfony");
+  assert.equal(launch.env.TABHAN_PLUGIN, PREFIX);
   const vars = Object.entries(launch.env).map(([k, v]) => k + "=" + v);
   const b = spawnSync("env", vars.concat(launch.command, launch.args, "token-2"), { cwd: dir, encoding: "utf8" });
   assert.equal(b.status, 0, b.stderr);
