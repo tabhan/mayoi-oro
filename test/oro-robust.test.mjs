@@ -106,7 +106,8 @@ test("oro.json and the translation lists are written without blocking, and only 
   assert.ok(p instanceof Promise);
   await p;
   for (const n of NAMES) assert.ok(JSON.parse(readFileSync(join(dir, n), "utf8")).length > 0, n);
-  const old = new Date(Date.now() - 100000);
+  // A whole second: utimes takes seconds as a float, so other times come back a fraction of a millisecond early.
+  const old = new Date((Math.floor(Date.now() / 1000) - 100) * 1000);
   const age = () => { for (const n of NAMES) utimesSync(join(dir, n), old, old); };
   const fresh = () => NAMES.filter((n) => statSync(join(dir, n)).mtimeMs !== old.getTime());
   // Nothing changed: nothing is made or written (it made 2 MB of JSON after every edit).
