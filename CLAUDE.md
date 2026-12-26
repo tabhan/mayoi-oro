@@ -28,6 +28,9 @@ Symfony features, so users install this plugin alone, never together with tabhan
   `.mayoi/settings.json` first, then the person's, read by the plugin and the resolver themselves (Mayoi takes no
   plugin setting from a folder, and reads none of SSH folders). `on` skips the detection; `off` idles every server.
   Never write that file, never ask.
+- Keys (decided 2026-12-26), from tabhan-php (`plugin/handoff.mjs`): Mayoi gives a key that several plugins bind to
+  one of them whatever the folder, so Open File and Rebuild Index hand themselves to the plugin the folder is for, and
+  Rebuild Index also runs tabhan-typescript's where both take it. A command handed over is never handed on.
 - Twig: register the language (`.twig`, `.html.twig`) with highlighting and comments if Mayoi lacks it; consider a
   Twig language server if a free one fits.
 - Service config navigation in YAML, XML and PHP config files (decided 2026-11-30): class name or service id →

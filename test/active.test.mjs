@@ -48,3 +48,27 @@ test("off: the commands say why, nothing is noted or written", { skip: canRun ? 
   assert.equal(mayoi.runs.length, 0);
   assert.match(mayoi.notes.join(), new RegExp("plugins\\." + NAME + "\\.active"));
 });
+
+test("shared keys: handed to the plugin the folder is for, taken only when it is this one's, never handed on",
+  { skip: canRun ? false : "this node cannot run .ts files" }, async () => {
+    const { commands } = await import("./mayoi.mjs");
+    const got = [];
+    const others = ["openFile", "rebuildIndex"].map((c) => commands.register("tabhan-typescript." + c, (arg) => { got.push(c + " " + arg); return true; }));
+    try {
+      mayoi.reset(tempDir("tabhan-js-"));
+      await mayoi.run(NAME + ".openFile");
+      await mayoi.run(NAME + ".rebuildIndex");
+      assert.deepEqual(got, ["openFile handoff", "rebuildIndex handoff"]);
+      assert.equal(mayoi.picks.length + mayoi.notes.length + mayoi.storageWrites, 0);
+      assert.equal(await mayoi.run(NAME + ".openFile", "handoff"), false);
+      assert.equal(await mayoi.run(NAME + ".rebuildIndex", "handoff"), false);
+      assert.equal(got.length, 2);
+      mayoi.reset(fixtureRepo({ name: "symfony" }));
+      mayoi.answers.push(() => undefined);
+      assert.equal(await mayoi.run(NAME + ".openFile", "handoff"), true);
+      assert.equal(mayoi.picks.length, 1);
+    } finally { for (const d of others) d.dispose(); }
+    mayoi.reset(tempDir("tabhan-js-"));
+    await mayoi.run(NAME + ".rebuildIndex"); // no other plugin: it says why
+    assert.match(mayoi.notes.join(), /needs a Symfony project/);
+  });

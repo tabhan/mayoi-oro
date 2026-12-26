@@ -3,6 +3,7 @@
 // leaves out when Git ignores it.
 import { commands, events, process, settings, storage, window, workspace } from "mayoi";
 import { chosen } from "./active.mjs";
+import { HANDED, handOff } from "./handoff.mjs";
 import { PREFIX } from "./id.mjs";
 import { LIST_NODE, LIST_SCRIPT, excludeEre, fileItems, parseListing, remember, vendorDir } from "./files.mjs";
 import { LAUNCHER } from "./launch.mjs";
@@ -107,7 +108,7 @@ let detect = async (root: string, language: string) =>
 export function onlyIn(test: (root: string, language: string) => Promise<boolean>) {
   detect = test;
 }
-async function applies(root: string, language: string) {
+export async function applies(root: string, language: string) {
   const mode = await activeMode(root);
   return mode === "automatic" ? detect(root, language) : mode === "on";
 }
@@ -170,7 +171,16 @@ export async function openFile() {
     await window.fail(String(e instanceof Error ? e.message : e));
   }
 }
-export const openFileCommand = commands.register(PREFIX + ".openFile", openFile);
+// The command: its key is also the one of other plugins (handoff.mjs).
+async function openFileKey(arg?: string) {
+  const root = await workspace.root();
+  const mine = !!root && (await applies(root, ""));
+  if (arg === HANDED && !mine) return false;
+  if (arg !== HANDED && root && !mine && (await handOff(commands, PREFIX, [".openFile"]))) return true;
+  await openFile();
+  return true;
+}
+export const openFileCommand = commands.register(PREFIX + ".openFile", openFileKey);
 
 // Lists the folder's files again, now, vendor directory included. Exported like openFile.
 export async function refreshFiles() {

@@ -1,6 +1,7 @@
 // Symfony commands, on top of tabhan-php's (./main.ts). Ids use PREFIX (./id.mjs).
-import { activeMode, off, onlyIn, openedLanguages, refreshFiles, runner } from "./main.ts";
-import { commands, editor, process, settings, window, workspace } from "mayoi";
+import { HANDED, handOff } from "./handoff.mjs";
+import { activeMode, applies, off, onlyIn, openedLanguages, refreshFiles, runner } from "./main.ts";
+import { commands, editor, events, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 import { RESOLVER, resolverArgs } from "./launch.mjs";
 import { classItems, declarationLine } from "./classes.mjs";
@@ -40,6 +41,17 @@ export function symfonyProject(root: string, again = false): Promise<boolean | n
 }
 // Outside a Symfony project the plugin does nothing unasked: nothing noted, looked for or listed.
 onlyIn(async (root: string) => (await symfonyProject(root)) === true);
+
+// Whether the folder is this plugin's, for a command whose key other plugins bind too (handoff.mjs); a machine
+// that could not be asked counts as yes, and the command then says what is wrong.
+export async function takes(root: string) {
+  const mode = await activeMode(root);
+  return mode === "automatic" ? (await symfonyProject(root)) !== false : mode === "on";
+}
+// composer.json saved: the folder may have become a Symfony project, or stopped being one.
+events.on("editor.didSave", async (e) => {
+  if (e.path && e.path.endsWith("/composer.json")) projects.clear();
+});
 
 // The storage folder, where the language servers write the index files the commands read
 // (routes.json, classes.json): {root, dir}, or null after saying why there is none.
@@ -244,7 +256,21 @@ export async function largeItems(at: Place, base: string, ready: string, make: a
 
 // Rebuild Index: the language servers build their index again now, and Open File lists
 // the folder's files again. Each part shows its own progress in the status bar.
-export async function rebuildIndex() {
+export async function rebuildIndex(arg?: string) {
+  const root = await workspace.root();
+  const mine = !!root && (await takes(root));
+  if (arg === HANDED) {
+    if (!mine) return false;
+    await rebuild();
+    return true;
+  }
+  // The key is the JavaScript plugin's too: both rebuild in a folder that is both's.
+  const other = root ? handOff(commands, PREFIX, ["tabhan-typescript.rebuildIndex"]) : Promise.resolve(false);
+  if (!mine && (await other)) return true;
+  await Promise.all([rebuild(), other]);
+  return true;
+}
+async function rebuild() {
   const at = await storageDir("Rebuild Index");
   if (!at) return;
   try {
