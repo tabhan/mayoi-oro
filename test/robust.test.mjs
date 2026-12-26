@@ -446,14 +446,14 @@ process.stdin.on("data", (c) => {
 });
 process.stdin.on("end", () => process.exit(0));
 `;
-function phpProxy(root, mode) {
+function phpProxy(root, mode, { held = false } = {}) {
   const dir = tempDir("tabhan-fake-");
   writeFileSync(join(dir, "fake.js"), FAKE);
   const launch = runServerResolver(NAME + ".yaml", root);
   launch.args = launch.args.map((a) => (a === "yaml" ? "php" : a));
   launch.env = { ...launch.env, TABHAN_SYMFONY_UPSTREAM: JSON.stringify({ command: process.execPath, args: [join(dir, "fake.js")], env: {} }),
     FAKE_MODE: mode, FAKE_LOG: join(dir, "log"), FAKE_FLAG: join(dir, "flag") };
-  const release = holdIndex(launch);
+  const release = held ? holdIndex(launch) : undefined;
   const c = new Client(launch, root);
   c.release = release;
   c.fakeLog = () => { try { return readFileSync(join(dir, "log"), "utf8").trim().split("\n").map((l) => { const [t, ...r] = l.split(" "); return { t: +t, what: r.join(" ") }; }); } catch (e) { return []; } };
@@ -474,7 +474,7 @@ const timed = async (p) => { const t = Date.now(); try { return { result: await 
 
 test("proxy: while the index builds, requests, changes and cancels go straight to the upstream server", async () => {
   const root = slowProject();
-  const c = phpProxy(root, "ok");
+  const c = phpProxy(root, "ok", { held: true });
   try {
     indexedAt(c);
     await c.initialize();
