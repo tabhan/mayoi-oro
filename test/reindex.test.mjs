@@ -135,5 +135,5 @@ test("the plugin's index command passes the resolver in parts, never as one argu
   const src = readFileSync(new URL("../plugin/symfony.ts", import.meta.url), "utf8");
   // sh gets the parts; RESOLVER is for the node fallback, which sends a script this long on stdin (plugin/node.mjs).
   assert.match(src, /runner\.parts\(resolverArgs\("index"\), RESOLVER, \["index"\]/);
-  assert.doesNotMatch(src.replace(/runner\.parts\(resolverArgs\("index"\), RESOLVER/, "").replace(/import \{ RESOLVER[^\n]*\n/, ""), /\bRESOLVER\b/);
+  assert.doesNotMatch(src.replace(/runner\.parts\(resolverArgs\("(index|detect)"\), RESOLVER/g, "").replace(/import \{ RESOLVER[^\n]*\n/, ""), /\bRESOLVER\b/);
 });

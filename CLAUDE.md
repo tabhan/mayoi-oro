@@ -213,3 +213,10 @@ The shared rules are in tabhan-symfony's CLAUDE.md ("Server speed and failures")
 ## Commits
 
 - One imperative subject line of 72 characters or fewer; detail in a short body.
+
+## Only in Symfony and Oro projects (decided 2026-12-26)
+
+From tabhan-symfony, unchanged here: activation `workspaceContains:/composer.json` (never `onStartup`),
+`symfonyProject` in `src/symfony.js` (an `oro/*` requirement or package name counts), and the setting `active`
+(`automatic`, `on`, `off`) read from the folder's `.mayoi/settings.json`, then the person's. Outside such a project the
+yaml, xml, twig and html servers idle, `php` is plain Intelephense, and nothing is asked or written in the folder.

@@ -17,6 +17,24 @@ tabhan-php**: Mayoi runs one language server per language, and each of the three
 [Limitations](#limitations) · [Settings](#settings) · [How indexing works](#how-indexing-works) ·
 [Development](#development)
 
+## Only in Oro and Symfony projects
+
+The plugin works in a folder that has a `composer.json` at its root which requires Oro or Symfony (or a bundle), is a
+bundle, or has `config/bundles.php` or `app/AppKernel.php` beside it. In any other folder nothing is indexed, asked or
+written in it, and the commands say why. PHP files there still get Intelephense, as Mayoi runs one server per
+language. An application in a subfolder counts when that subfolder is the folder you open.
+
+By default (`automatic`) the plugin decides by itself and needs no file. To override it for one folder, put this in
+its `.mayoi/settings.json` (`"on"` or `"off"`):
+
+```json
+{ "plugins": { "tabhan-oro": { "active": "off" } } }
+```
+
+Off means no language server (PHP included), nothing asked or stored, and the commands say why. The commands follow a
+change at once; restart the language servers (**Plugins → Show Language Servers**) or reopen the folder for them to
+follow it. The plugin reads this file itself, in SSH folders too.
+
 ## Install
 
 ### Prerequisites

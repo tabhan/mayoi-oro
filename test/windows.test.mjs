@@ -30,7 +30,7 @@ test("src/local is current (run node scripts/build.mjs)", () => {
 });
 
 test("localResolve: node <script> with the resolver's stdin prints the same launch as resolve", () => {
-  const root = fixtureRepo();
+  const root = fixtureRepo({ name: "symfony" });
   for (const s of manifest.contributes.languageServers) {
     const r = spawnSync(s.localResolve.command, [join(repo, s.localResolve.script)], { cwd: root, input: JSON.stringify({ root, settings: {} }), encoding: "utf8" });
     assert.equal(r.status, 0, s.id + ": " + r.stderr);
@@ -172,7 +172,7 @@ test("missingProgram: Go's and Windows' messages, not a lost connection", () => 
 });
 
 test("runner: the index command's resolver (over 100,000 characters) runs without sh, through stdin", async () => {
-  const root = fixtureRepo();
+  const root = fixtureRepo({ name: "symfony" });
   const f = fake({ real: true });
   const out = await createRunner(f.run, LAUNCHER, "tabhan-symfony").parts(resolverArgs("index"), RESOLVER, ["index"], { cwd: root, timeout: 60000 }, JSON.stringify({ settings: {} }));
   assert.equal(out.code, 0, out.stderr);

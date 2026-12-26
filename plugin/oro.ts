@@ -40,8 +40,6 @@ function count(name: string, types: string[], items: Item[]) {
 // A second box lists the definitions of that type. An index file that is missing is built first
 // (indexFiles), whether or not a language server runs.
 commands.register(PREFIX + ".goToOroSymbol", async () => {
-  const at = await storageDir("Go to Oro Definition");
-  if (!at) return;
   const last = storage.get<string>(TYPE, { folder: true });
   const kind = await window.pick(typeChoices(storage.get(COUNTS, { folder: true }), last),
     { placeholder: "Search what? (Enter repeats the last choice)" });
@@ -49,6 +47,8 @@ commands.register(PREFIX + ".goToOroSymbol", async () => {
   if (kind.type !== last) storage.set(TYPE, kind.type, { folder: true });
   if (kind.type === FILES) { await openFile(); return; }
   if (kind.type === CLASSES) { await goToClass(); return; }
+  const at = await storageDir("Go to Oro Definition");
+  if (!at) return;
   const none = () => window.notify("Nothing of that type is indexed. Rebuild Index reads the project again.");
   const t = timer();
   if (kind.type === TRANSLATIONS) {

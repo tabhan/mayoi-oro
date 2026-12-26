@@ -1,1 +1,1 @@
-{ "name": "fixture/oro", "autoload": { "psr-4": { "Acme\\": "src/Acme/" } } }
+{ "name": "fixture/oro", "require": { "oro/platform": "*" }, "autoload": { "psr-4": { "Acme\\": "src/Acme/" } } }
