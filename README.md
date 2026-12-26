@@ -17,6 +17,11 @@ tabhan-php**: Mayoi runs one language server per language, and each of the three
 [Limitations](#limitations) · [Settings](#settings) · [How indexing works](#how-indexing-works) ·
 [Development](#development)
 
+## Keys shared with the JavaScript plugin
+
+Outside an Oro or Symfony project, **Ctrl+;** / **⌘;** opens the search of the TypeScript plugin when it is
+installed, and **Rebuild Index** rebuilds in every plugin the folder is for.
+
 ## Only in Oro and Symfony projects
 
 The plugin works in a folder that has a `composer.json` at its root which requires Oro or Symfony (or a bundle), is a

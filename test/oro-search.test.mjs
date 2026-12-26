@@ -2,7 +2,7 @@
 // first, each type reads its own index file, and the large lists come ready-made.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixtureRepo } from "./helpers.mjs";
+import { tempDir, fixtureRepo } from "./helpers.mjs";
 import { canRun, load, mayoi } from "./mayoi.mjs";
 import { PREFIX } from "../plugin/id.mjs";
 
@@ -22,11 +22,11 @@ test("the type box shows before anything is read; a type reads only its file", o
   const root = fixtureRepo({ name: "oro" });
   mayoi.reset(root);
   let touched = -1;
-  mayoi.answers.push((items) => { touched = mayoi.reads.length + mayoi.stats.length + mayoi.runs.length; return choose("datagrid")(items); });
+  mayoi.answers.push((items) => { touched = mayoi.reads.filter((f) => !f.endsWith("/.mayoi/settings.json")).length; return choose("datagrid")(items); });
   mayoi.answers.push(() => 0);
   await search();
   assert.deepEqual(mayoi.failures, []);
-  assert.equal(touched, 0, "no file, stat or process before the first box");
+  assert.equal(touched, 0, "no index file read before the first box");
   const types = mayoi.picks[0].items;
   assert.deepEqual(types.map((t) => t.label), ["All types", "ACL", "JS module", "action group", "bundle", "datagrid", "menu", "operation", "route",
     "template", "workflow", "PHP class", "translation", "File (incl. vendor)"]);
@@ -98,6 +98,30 @@ test("Esc at the type box does nothing more", opts, async () => {
   mayoi.reset(fixtureRepo({ name: "oro" }));
   mayoi.answers.push(() => undefined);
   await search();
-  assert.equal(mayoi.reads.length + mayoi.stats.length + mayoi.runs.length, 0);
+  // Only whose folder it is was asked (the settings file and the detection); no index file.
+  assert.equal(mayoi.reads.filter((f) => !f.endsWith("/.mayoi/settings.json")).length, 0);
   assert.equal(mayoi.storageWrites, 0);
+});
+
+test("the search key: a folder that is not Oro's gets the JavaScript plugin's search; handed a command, never hands it on", opts, async () => {
+  const { commands } = await import("./mayoi.mjs");
+  const got = [];
+  const sibling = commands.register("tabhan-typescript.goToDefinition", (arg) => { got.push(arg); return true; });
+  try {
+    mayoi.reset(tempDir("tabhan-js-"));
+    await search();
+    assert.deepEqual(got, ["handoff"]);
+    assert.equal(mayoi.picks.length + mayoi.notes.length + mayoi.storageWrites, 0);
+    assert.equal(await mayoi.run("tabhan-oro.goToOroSymbol", "handoff"), false);
+    assert.deepEqual(got, ["handoff"]);
+    mayoi.reset(fixtureRepo({ name: "oro" }));
+    mayoi.answers.push(() => undefined);
+    await search();
+    assert.deepEqual(got, ["handoff"], "an Oro project keeps it");
+    assert.equal(mayoi.picks.length, 1);
+  } finally { sibling.dispose(); }
+  mayoi.reset(tempDir("tabhan-js-"));
+  await search(); // no other plugin: it says why
+  assert.equal(mayoi.picks.length, 0);
+  assert.match(mayoi.notes.join(), /needs a Symfony project/);
 });

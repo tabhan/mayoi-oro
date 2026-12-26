@@ -220,3 +220,10 @@ From tabhan-symfony, unchanged here: activation `workspaceContains:/composer.jso
 `symfonyProject` in `src/symfony.js` (an `oro/*` requirement or package name counts), and the setting `active`
 (`automatic`, `on`, `off`) read from the folder's `.mayoi/settings.json`, then the person's. Outside such a project the
 yaml, xml, twig and html servers idle, `php` is plain Intelephense, and nothing is asked or written in the folder.
+
+## Shared keys (decided 2026-12-26)
+
+Go to Oro Definition, and from tabhan-symfony Open File and Rebuild Index, hand themselves to the plugin the folder is
+for (`plugin/handoff.mjs`): Mayoi gives a key that several plugins bind to one of them. Outside an Oro or Symfony
+project the search key opens tabhan-typescript's search. A command handed over is never handed on. Deciding this
+reads the folder's settings file before the type box shows; no index file is read before the choice.

@@ -64,6 +64,7 @@ console.log = (...a) => mayoi.logs.push(a.join(" "));
 export const commands = {
   register(id, fn) { commandFns.set(id, fn); return { dispose: () => commandFns.delete(id) }; },
   run: async (id, arg) => commandFns.get(id)?.(arg),
+  list: async () => [...commandFns.keys()].map((id) => ({ id, title: id })),
 };
 export const events = {
   on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return { dispose: () => listeners.get(name).delete(fn) }; },

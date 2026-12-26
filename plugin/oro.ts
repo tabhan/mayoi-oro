@@ -1,6 +1,8 @@
 // Oro commands, on top of the Symfony ones (./symfony.ts). Ids use PREFIX (./id.mjs).
 import { openFile, openFileCommand, refreshFilesCommand } from "./main.ts";
 import { goToBundleCommand, goToClass, goToClassCommand, goToRouteCommand, goToTemplateCommand, indexFiles, largeItems, serverLanguages, storageDir } from "./symfony.ts";
+import { takes } from "./symfony.ts";
+import { HANDED, handOff } from "./handoff.mjs";
 import { commands, storage, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 import { ALL, CLASSES, FILES, TRANSLATIONS, countTypes, placeOf, sourcesFor, translationItems, typeChoices } from "./oro-items.mjs";
@@ -39,7 +41,20 @@ function count(name: string, types: string[], items: Item[]) {
 // - File (incl. vendor), which runs Open File (incl. vendor).
 // A second box lists the definitions of that type. An index file that is missing is built first
 // (indexFiles), whether or not a language server runs.
-commands.register(PREFIX + ".goToOroSymbol", async () => {
+commands.register(PREFIX + ".goToOroSymbol", async (arg?: string) => {
+  // The key is the JavaScript plugin's search too: a folder that is not this plugin's gets that one.
+  const root = await workspace.root();
+  const mine = !!root && (await takes(root));
+  if (arg === HANDED) {
+    if (!mine) return false;
+  } else if (root && !mine) {
+    if (!(await handOff(commands, PREFIX, ["tabhan-typescript.goToDefinition"]))) await storageDir("Go to Oro Definition"); // says why
+    return true;
+  }
+  await search();
+  return true;
+});
+async function search() {
   const last = storage.get<string>(TYPE, { folder: true });
   const kind = await window.pick(typeChoices(storage.get(COUNTS, { folder: true }), last),
     { placeholder: "Search what? (Enter repeats the last choice)" });
@@ -76,4 +91,4 @@ commands.register(PREFIX + ".goToOroSymbol", async () => {
   console.log("Go to Oro Definition: " + items.length + " of " + kind.type + "; " + t.text());
   const it = await picked;
   if (it) await workspace.open(it.file, { line: it.line + 1 });
-});
+}
