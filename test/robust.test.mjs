@@ -364,7 +364,8 @@ test("classes.json: a lock of a process that is gone does not delay it, and an u
   assert.ok(!existsSync(join(dir, "classes.lock")));
   const hash = readFileSync(join(dir, "classes.hash"), "utf8");
   assert.match(hash, /^[0-9a-f]{40}$/);
-  const old = new Date(Date.now() - 100000);
+  // A whole second: utimes takes seconds as a float, so other times come back a fraction of a millisecond early.
+  const old = new Date((Math.floor(Date.now() / 1000) - 100) * 1000);
   utimesSync(join(dir, "classes.json"), old, old);
   assert.equal(await classes.write(index, dir), false, "same list: compared by its hash");
   assert.equal(statSync(join(dir, "classes.json")).mtimeMs, old.getTime());
