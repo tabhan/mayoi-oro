@@ -3,7 +3,7 @@
 // input makes a pattern run for seconds.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, watch, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -397,6 +397,16 @@ test("classes.json: a lock of a process that is gone does not delay it, and an u
 // ---- the servers ----
 
 // A project whose index takes a while: the fixture plus large service files.
+// Keeps a server's first index from being built until the returned function is called, however fast the machine is:
+// this process takes the parse cache's lock, as a server that builds the folder's first index does, and the server
+// waits for it (30 s at most). Call before the server starts.
+function holdIndex(launch) {
+  const script = launch.args.find((a) => /server-\w+\.js$/.test(a));
+  const lock = script.replace(/server-(\w+)\.js$/, "index-$1.json.lock");
+  writeFileSync(lock, String(process.pid));
+  return () => rmSync(lock, { force: true });
+}
+
 function slowProject(n = 12) {
   const root = fixtureRepo({ name: "symfony" });
   mkdirSync(join(root, "config/packages/gen"), { recursive: true });
@@ -443,7 +453,9 @@ function phpProxy(root, mode) {
   launch.args = launch.args.map((a) => (a === "yaml" ? "php" : a));
   launch.env = { ...launch.env, TABHAN_SYMFONY_UPSTREAM: JSON.stringify({ command: process.execPath, args: [join(dir, "fake.js")], env: {} }),
     FAKE_MODE: mode, FAKE_LOG: join(dir, "log"), FAKE_FLAG: join(dir, "flag") };
+  const release = holdIndex(launch);
   const c = new Client(launch, root);
+  c.release = release;
   c.fakeLog = () => { try { return readFileSync(join(dir, "log"), "utf8").trim().split("\n").map((l) => { const [t, ...r] = l.split(" "); return { t: +t, what: r.join(" ") }; }); } catch (e) { return []; } };
   return c;
 }
@@ -476,6 +488,8 @@ test("proxy: while the index builds, requests, changes and cancels go straight t
     assert.equal(indexedAt(c), 0, "answered before the index was built");
     const o = await ours;
     assert.ok(o.ms < 2000, "a request for one of ours waits a moment for the index, not for all of it: " + o.ms + " ms");
+    assert.equal(indexedAt(c), 0);
+    c.release();
     await until(() => indexedAt(c), 60000);
     const log = c.fakeLog();
     for (const what of ["textDocument/didChange", "$/cancelRequest"]) {
@@ -598,7 +612,9 @@ test("php server: classes.json gains the class of a new file that is saved", asy
 
 test("own servers: no request waits for the index or for Rebuild Index; a cancel is answered at once", async () => {
   const root = slowProject();
-  const c = new Client(runServerResolver(NAME + ".yaml", root), root);
+  const launch = runServerResolver(NAME + ".yaml", root);
+  const release = holdIndex(launch);
+  const c = new Client(launch, root);
   try {
     indexedAt(c);
     await c.initialize();
@@ -609,13 +625,13 @@ test("own servers: no request waits for the index or for Rebuild Index; a cancel
     assert.ok(mine.ms < 2000, mine.ms + " ms");
     assert.equal(indexedAt(c), 0, "answered before the index was built");
     // A cancelled request is answered at once.
-    if (!indexedAt(c)) {
-      const id = c.nextId;
-      const p = timed(c.request("textDocument/hover", c.at(SVC, "@app.newsletter", 3)));
-      c.send({ method: "$/cancelRequest", params: { id } });
-      const r = await p;
-      if (!indexedAt(c) || r.error) { assert.equal(r.error, "cancelled"); assert.ok(r.ms < 500, r.ms + " ms"); }
-    }
+    const id = c.nextId;
+    const p = timed(c.request("textDocument/hover", c.at(SVC, "@app.newsletter", 3)));
+    c.send({ method: "$/cancelRequest", params: { id } });
+    const r = await p;
+    assert.equal(r.error, "cancelled");
+    assert.ok(r.ms < 500, r.ms + " ms");
+    release();
     await until(() => indexedAt(c), 60000);
     const at = c.at(SVC, "@app.newsletter", 3);
     assert.match((await c.request("textDocument/hover", at)).contents.value, /app\.newsletter/);
