@@ -16,6 +16,20 @@ in it, and the commands say why. PHP files there still get Intelephense, as Mayo
 application in a subfolder counts when that subfolder is the folder you open. After adding Symfony to a folder, restart
 its language servers (**Plugins → Show Language Servers**) or reopen it.
 
+## Turning it on or off for a folder
+
+By default (`automatic`) the plugin decides by itself and needs no file. To override it for one folder, put this in
+its `.mayoi/settings.json` (`"on"` or `"off"`):
+
+```json
+{ "plugins": { "tabhan-symfony": { "active": "off" } } }
+```
+
+Off means no language server (PHP included), nothing asked or stored, and the commands say why. `on` indexes a folder
+the detection passes over. The commands follow a change at once; restart the language servers
+(**Plugins → Show Language Servers**) or reopen the folder for them to follow it. The plugin reads this file itself,
+in SSH folders too.
+
 ## Features
 
 ### PHP (Intelephense)

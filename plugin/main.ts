@@ -2,6 +2,7 @@
 // files including the Composer vendor directory, which Mayoi's Quick Open
 // leaves out when Git ignores it.
 import { commands, events, process, settings, storage, window, workspace } from "mayoi";
+import { chosen } from "./active.mjs";
 import { PREFIX } from "./id.mjs";
 import { LIST_NODE, LIST_SCRIPT, excludeEre, fileItems, parseListing, remember, vendorDir } from "./files.mjs";
 import { LAUNCHER } from "./launch.mjs";
@@ -90,11 +91,32 @@ function recent(root: string): string[] {
   return r;
 }
 
-// Where the plugin does anything unasked (notes files, looks for programs, lists): everywhere here.
-// A plugin built on this one narrows it to its own projects, as it loads.
-let applies = async (root: string) => true;
-export function onlyIn(test: (root: string) => Promise<boolean>) {
-  applies = test;
+// ---- Where the plugin works ----
+
+// The setting "active" for root: the folder's file, read on the folder's machine each time, else the person's.
+export async function activeMode(root: string): Promise<string> {
+  let text = "";
+  try { text = await workspace.readFile(root + "/.mayoi/settings.json"); } catch (e) { /* no such file */ }
+  return chosen(text, settings.get("active"), PREFIX);
+}
+
+// What "automatic" means for what the plugin does unasked (notes files, looks for programs, lists): a Composer
+// project, or a folder where a PHP file was opened. A plugin built on this one sets its own, as it loads.
+let detect = async (root: string, language: string) =>
+  language === "php" || openedLanguages(root).has("php") || (await composerProject(root));
+export function onlyIn(test: (root: string, language: string) => Promise<boolean>) {
+  detect = test;
+}
+async function applies(root: string, language: string) {
+  const mode = await activeMode(root);
+  return mode === "automatic" ? detect(root, language) : mode === "on";
+}
+
+// Whether root has the plugin off, after saying so: what is the command asked for.
+export async function off(root: string, what: string) {
+  if ((await activeMode(root)) !== "off") return false;
+  await window.notify(what + " is off in this folder: the setting plugins." + PREFIX + ".active is \"off\".");
+  return true;
 }
 
 // The languages of the files opened in each folder since the plugin started: a language server
@@ -109,11 +131,11 @@ export function openedLanguages(root: string): Set<string> {
 for (const name of ["editor.open", "editor.focus"] as const) {
   events.on(name, async (e) => {
     const root = await workspace.root();
-    if (!root || !(await applies(root))) return;
-    if (e.language && !openedLanguages(root).has(e.language)) {
-      openedLanguages(root).add(e.language);
-      checkPrograms(false, e.language);
-    }
+    if (!root) return;
+    const fresh = !!e.language && !openedLanguages(root).has(e.language);
+    if (fresh) openedLanguages(root).add(e.language);
+    if (!(await applies(root, e.language || ""))) return;
+    if (fresh) checkPrograms(false, e.language);
     if (!e.path || !e.path.startsWith(root + "/")) return;
     const rel = e.path.slice(root.length + 1), now = recent(root);
     if (now[0] === rel) return; // a switch back to the file on top: nothing to store
@@ -129,6 +151,7 @@ export async function openFile() {
   try {
     const root = await workspace.root();
     if (!root) throw new Error("No folder is open");
+    if (await off(root, "Open File")) return;
     const t = timer();
     const c = await files(root);
     t.lap("list");
@@ -152,7 +175,7 @@ export const openFileCommand = commands.register(PREFIX + ".openFile", openFile)
 // Lists the folder's files again, now, vendor directory included. Exported like openFile.
 export async function refreshFiles() {
   const root = await workspace.root();
-  if (!root) return;
+  if (!root || (await off(root, "Refresh File List"))) return;
   vendors.delete(root);
   await window.progress("Listing the folder's files…", () => loadOnce(root, true));
 }
@@ -256,7 +279,11 @@ async function check(ask: boolean, language: string) {
     checking = false;
   }
 }
-export const installServersCommand = commands.register(PREFIX + ".installServers", () => checkPrograms(true));
+export const installServersCommand = commands.register(PREFIX + ".installServers", async () => {
+  const root = await workspace.root();
+  if (root && (await off(root, "Install Missing Language Servers"))) return;
+  await checkPrograms(true);
+});
 
 // Whether the folder is a Composer project (it has a composer.json): only there the plugin looks
 // for its programs and lists the files before it is asked to. Exported for plugins built on this one.
@@ -275,10 +302,13 @@ export function composerProject(root: string): Promise<boolean> {
 // lists the files, so that the first Open File has them.
 async function folderOpened() {
   const root = await workspace.root();
-  if (!root || !(await applies(root))) return;
+  if (!root) return;
+  let open: string[] = [];
   try {
-    for (const d of await workspace.documents()) if (d.language) openedLanguages(root).add(d.language);
+    open = (await workspace.documents()).map((d: { language?: string }) => d.language || "").filter(Boolean);
   } catch (e) { /* none open */ }
+  for (const l of open) openedLanguages(root).add(l);
+  if (!(await applies(root, open.includes("php") ? "php" : ""))) return;
   if (!(await composerProject(root))) {
     for (const l of [...openedLanguages(root)]) await checkPrograms(false, l);
     return;

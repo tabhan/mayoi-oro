@@ -1,5 +1,5 @@
 // Symfony commands, on top of tabhan-php's (./main.ts). Ids use PREFIX (./id.mjs).
-import { onlyIn, openedLanguages, refreshFiles, runner } from "./main.ts";
+import { activeMode, off, onlyIn, openedLanguages, refreshFiles, runner } from "./main.ts";
 import { commands, editor, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 import { RESOLVER, resolverArgs } from "./launch.mjs";
@@ -46,14 +46,15 @@ onlyIn(async (root: string) => (await symfonyProject(root)) === true);
 export async function storageDir(what: string): Promise<Place | null> {
   const root = await workspace.root();
   if (!root) return null;
-  // A folder that was none when last asked may have become one.
-  if ((await symfonyProject(root)) === false && (await symfonyProject(root, true)) === false) {
-    await window.notify(what + " needs a Symfony project: a composer.json that requires Symfony, at the folder's root.");
-    return null;
-  }
   const storage = settings.get<string>("storagePath") || ".mayoi/" + PREFIX;
   if (storage.startsWith("/") && (await workspace.isRemote())) {
     await window.notify(what + " needs a storagePath relative to the project in SSH folders.");
+    return null;
+  }
+  if (await off(root, what)) return null;
+  // A folder that was none when last asked may have become one.
+  if ((await activeMode(root)) === "automatic" && (await reachable({ root, dir: "" })) && (await symfonyProject(root)) === false && (await symfonyProject(root, true)) === false) {
+    await window.notify(what + " needs a Symfony project: a composer.json that requires Symfony, at the folder's root.");
     return null;
   }
   return { root, dir: storage.startsWith("/") ? storage : root + "/" + storage };

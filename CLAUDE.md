@@ -24,6 +24,10 @@ Symfony features, so users install this plugin alone, never together with tabhan
   `detect`, for the plugin) decides the rest. Elsewhere the yaml, xml, twig (and a fork's other) servers idle, `php`
   is plain Intelephense with its cache outside the folder, nothing is asked or written, and the commands say why.
   Mayoi starts a server for any file of its language whatever the activation is, so the resolver must hold this.
+- Setting `active` (`automatic`, `on`, `off`; decided 2026-12-26), from tabhan-php: the folder's
+  `.mayoi/settings.json` first, then the person's, read by the plugin and the resolver themselves (Mayoi takes no
+  plugin setting from a folder, and reads none of SSH folders). `on` skips the detection; `off` idles every server.
+  Never write that file, never ask.
 - Twig: register the language (`.twig`, `.html.twig`) with highlighting and comments if Mayoi lacks it; consider a
   Twig language server if a free one fits.
 - Service config navigation in YAML, XML and PHP config files (decided 2026-11-30): class name or service id →

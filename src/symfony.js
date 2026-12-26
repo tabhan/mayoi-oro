@@ -60,32 +60,11 @@ function symfonyProject(root) {
     || ["config/bundles.php", "app/AppKernel.php"].some((f) => fs.existsSync(path.join(root, f)));
 }
 
-// A language server that knows nothing, for the other folders: Mayoi starts a server for every file of its
-// language, and reports one that does not start.
-function idle() {
-  let buffer = Buffer.alloc(0);
-  process.stdin.on("data", (data) => {
-    buffer = Buffer.concat([buffer, data]);
-    for (;;) {
-      const head = buffer.indexOf("\r\n\r\n");
-      if (head < 0) return;
-      const end = head + 4 + Number(/Content-Length: *([0-9]+)/i.exec(buffer.subarray(0, head).toString())[1]);
-      if (buffer.length < end) return;
-      const message = JSON.parse(buffer.subarray(head + 4, end).toString());
-      buffer = buffer.subarray(end);
-      if (message.method === "exit") process.exit(0);
-      if (message.id === undefined || !message.method) continue;
-      const body = JSON.stringify({ jsonrpc: "2.0", id: message.id, result: message.method === "initialize" ? { capabilities: {} } : null });
-      process.stdout.write("Content-Length: " + Buffer.byteLength(body) + "\r\n\r\n" + body);
-    }
-  });
-}
-
 // Outside a Symfony project: PHP files keep Intelephense alone, with its own cache outside the folder
 // (the storage folder given to UPSTREAM exists already, and is taken out again); the other servers idle.
 function resolveOther(root, settings, env, mode) {
   if (mode === "index") return { command: process.execPath, args: ["-e", ""] };
-  if (mode !== "php") return { command: process.execPath, args: ["-e", "(" + idle + ")()"] };
+  if (mode !== "php") return UPSTREAM.idleLaunch();
   const up = UPSTREAM.resolve({ root, settings: Object.assign({}, settings, { storagePath: os.tmpdir(), autoExcludeCache: false }) }, env);
   if (up.initializationOptions) delete up.initializationOptions.storagePath;
   return up;
@@ -96,7 +75,9 @@ function resolveSymfony(input, env, mode) {
   const settings = Object.assign({}, input.settings || {});
   const opt = (k, d) => (settings[k] === undefined || settings[k] === null || settings[k] === "" ? d : settings[k]);
   if (mode === "detect") return { project: symfonyProject(root) };
-  if (!symfonyProject(root)) return resolveOther(root, settings, env, mode);
+  const active = UPSTREAM.folderMode(root, settings, PLUGIN_NAME);
+  if (active === "off") return mode === "index" ? { command: process.execPath, args: ["-e", ""] } : UPSTREAM.idleLaunch();
+  if (active === "automatic" && !symfonyProject(root)) return resolveOther(root, settings, env, mode);
   settings.storagePath = opt("storagePath", ".mayoi/" + PLUGIN_NAME);
   const storage = path.resolve(root, settings.storagePath);
   fs.mkdirSync(storage, { recursive: true });
