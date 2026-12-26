@@ -34,8 +34,8 @@ test("manifest declares the php, yaml and xml servers with resolve", () => {
   }
 });
 
-test("the plugin starts for a folder with a composer.json at its root, not with Mayoi", () => {
-  assert.deepEqual(manifest.activation, ["workspaceContains:/composer.json"]);
+test("the plugin starts for a folder with a composer.json, not with Mayoi", () => {
+  assert.deepEqual(manifest.activation, ["workspaceContains:composer.json"]);
 });
 
 test("settings have valid types and defaults", () => {

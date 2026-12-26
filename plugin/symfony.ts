@@ -1,6 +1,6 @@
 // Symfony commands, on top of tabhan-php's (./main.ts). Ids use PREFIX (./id.mjs).
 import { HANDED, handOff } from "./handoff.mjs";
-import { activeMode, applies, off, onlyIn, openedLanguages, refreshFiles, runner } from "./main.ts";
+import { activeMode, off, refused, onlyIn, openedLanguages, refreshFiles, runner } from "./main.ts";
 import { commands, editor, events, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 import { RESOLVER, resolverArgs } from "./launch.mjs";
@@ -9,7 +9,8 @@ import { bundleItems, routeItems, templateItems } from "./lists.mjs";
 import { pickLarge, timer } from "./pick.mjs";
 import { fileCache, hostOf, isMissing, parseDone, reaches, serversLikely } from "./reindex.mjs";
 
-type Place = { root: string; dir: string };
+// app: the application's folder below the opened one, with a slash ("" for that folder): the index's paths are in it.
+type Place = { root: string; dir: string; app: string };
 type Stat = { mtime: number; size: number };
 type Item = { label: string; description?: string; detail?: string };
 type Located = { label: string; description?: string; detail?: string; file: string; line: number };
@@ -24,14 +25,20 @@ const message = (e: unknown) => String(e instanceof Error ? e.message : e);
 
 // Whether root is a Symfony project, as the servers' resolver tells on the folder's machine; null when it
 // could not be asked (no node, a lost connection). The answer is kept; again asks once more.
-const projects = new Map<string, Promise<boolean | null>>();
-export function symfonyProject(root: string, again = false): Promise<boolean | null> {
+// app is the application's folder below root ("" for root itself).
+type Found = { project: boolean; app: string };
+const projects = new Map<string, Promise<Found | null>>();
+export async function symfonyProject(root: string, again = false): Promise<boolean | null> {
+  const found = await detect(root, again);
+  return found && found.project;
+}
+function detect(root: string, again = false): Promise<Found | null> {
   let p = again ? undefined : projects.get(root);
   if (!p) {
     p = runner.parts(resolverArgs("detect"), RESOLVER, ["detect"], { cwd: root, timeout: 60000 }, "{}")
-      .then((r: { code: number; stdout: string }) => (r.code === 0 ? !!JSON.parse(r.stdout).project : null))
+      .then((r: { code: number; stdout: string }) => (r.code === 0 ? (JSON.parse(r.stdout) as Found) : null))
       .catch(() => null)
-      .then((answer: boolean | null) => {
+      .then((answer: Found | null) => {
         if (answer === null) projects.delete(root);
         return answer;
       });
@@ -40,7 +47,7 @@ export function symfonyProject(root: string, again = false): Promise<boolean | n
   return p!;
 }
 // Outside a Symfony project the plugin does nothing unasked: nothing noted, looked for or listed.
-onlyIn(async (root: string) => (await symfonyProject(root)) === true);
+onlyIn(async (root: string) => (await symfonyProject(root)) === true, "a Symfony project: a composer.json that requires Symfony");
 
 // Whether the folder is this plugin's, for a command whose key other plugins bind too (handoff.mjs); a machine
 // that could not be asked counts as yes, and the command then says what is wrong.
@@ -65,11 +72,14 @@ export async function storageDir(what: string): Promise<Place | null> {
   }
   if (await off(root, what)) return null;
   // A folder that was none when last asked may have become one.
-  if ((await activeMode(root)) === "automatic" && (await reachable({ root, dir: "" })) && (await symfonyProject(root)) === false && (await symfonyProject(root, true)) === false) {
-    await window.notify(what + " needs a Symfony project: a composer.json that requires Symfony, at the folder's root.");
+  if ((await activeMode(root)) === "automatic" && (await reachable({ root, dir: "", app: "" })) && (await symfonyProject(root)) === false && (await symfonyProject(root, true)) === false) {
+    await window.notify(what + " needs a Symfony project: a composer.json that requires Symfony.");
     return null;
   }
-  return { root, dir: storage.startsWith("/") ? storage : root + "/" + storage };
+  const found = (await reachable({ root, dir: "", app: "" })) ? await detect(root) : null;
+  const app = found && found.app ? found.app + "/" : "";
+  const base = app ? root + "/" + found!.app : root;
+  return { root: base, app, dir: storage.startsWith("/") ? storage : base + "/" + storage };
 }
 
 // ---- The folder's machine ----
@@ -313,7 +323,7 @@ export async function goToClass() {
   t.lap("hand-off");
   console.log("Go to Class: " + items.length + " classes; " + t.text());
   const it = await picked;
-  if (it && it.description) await openClass(it.description, it.label);
+  if (it && it.description) await openClass((it.description.startsWith("/") ? "" : at.app) + it.description, it.label);
 }
 export const goToClassCommand = commands.register(PREFIX + ".goToClass", goToClass);
 
@@ -325,7 +335,7 @@ async function pickFrom(what: string, name: string, items: (data: unknown) => Lo
   const read = at && (await indexFiles(at, [{ name, as: "items", make: items }]));
   if (!at || !read) return;
   const it = await window.pick(read[0], { placeholder });
-  if (it) await workspace.open(it.file, { line: it.line + 1 });
+  if (it) await workspace.open(at.app + it.file, { line: it.line + 1 });
 }
 export const goToTemplateCommand = commands.register(PREFIX + ".goToTemplate",
   () => pickFrom("Go to Template", "templates.json", templateItems, "Go to a Twig template by name"));
@@ -335,6 +345,8 @@ export const goToBundleCommand = commands.register(PREFIX + ".goToBundle",
 // Toggle Twig Comment: Mayoi's Toggle Line Comment knows no Twig comment, so
 // this wraps the selected lines in {# #}, or unwraps them.
 commands.register(PREFIX + ".toggleTwigComment", async () => {
+  const root = await workspace.root();
+  if (root && (await refused(root, "Toggle Twig Comment"))) return;
   const ed = await editor.active();
   if (!ed) return;
   const doc = ed.document;
