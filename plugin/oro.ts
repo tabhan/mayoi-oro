@@ -75,7 +75,7 @@ async function search() {
     t.lap("hand-off");
     console.log("Go to Oro Definition: " + items.length + " translations; " + t.text());
     const it = await picked;
-    if (it && it.detail) { const p = placeOf(it.detail); await workspace.open(p.file, { line: p.line + 1 }); }
+    if (it && it.detail) { const p = placeOf(it.detail); await workspace.open(at.app + p.file, { line: p.line + 1 }); }
     return;
   }
   const sources = sourcesFor(kind.type);
@@ -90,5 +90,5 @@ async function search() {
   t.lap("hand-off");
   console.log("Go to Oro Definition: " + items.length + " of " + kind.type + "; " + t.text());
   const it = await picked;
-  if (it) await workspace.open(it.file, { line: it.line + 1 });
+  if (it) await workspace.open(at.app + it.file, { line: it.line + 1 });
 }

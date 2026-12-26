@@ -45,6 +45,28 @@ function vendorDir(root, env) {
   return "vendor";
 }
 
+// The folder of the project below root: root itself, else the first subfolder, two deep at most, that test takes
+// ("" for root, null for none). Installed packages and build output are not looked into.
+function findApp(root, test) {
+  let level = [""];
+  for (let depth = 0; depth <= 2; depth++) {
+    const found = level.find((dir) => test(path.join(root, dir)));
+    if (found !== undefined) return found;
+    const next = [];
+    for (const dir of depth < 2 ? level : []) {
+      let entries = [];
+      try { entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true }); } catch (e) { /* unreadable */ }
+      for (const e of entries) {
+        if (e.isDirectory() && !e.name.startsWith(".") && !["node_modules", "vendor", "var", "public"].includes(e.name)) {
+          next.push(dir ? dir + "/" + e.name : e.name);
+        }
+      }
+    }
+    level = next.sort();
+  }
+  return null;
+}
+
 function isAncestorOrSame(dir, sub) {
   return sub === dir || sub.startsWith(dir + "/");
 }
@@ -163,7 +185,8 @@ function resolve(input, env) {
 
   let exclude = DEFAULT_EXCLUDES.slice();
   if (opt("useGitignore", true)) {
-    const vendor = vendorDir(root, env);
+    const app = findApp(root, (dir) => fs.existsSync(path.join(dir, "composer.json"))) || "";
+    const vendor = path.join(app, vendorDir(path.join(root, app), env));
     const ignored = gitIgnored(root, vendor);
     const rels = ignored === null ? NO_GIT_EXCLUDES : ignored.slice(0, MAX_GIT_EXCLUDES);
     exclude = exclude.concat(rels.map((r) => toGlob(root, r)));
@@ -186,7 +209,7 @@ function resolve(input, env) {
 }
 
 if (require.main !== module && __filename !== "[eval]") {
-  module.exports = { resolve, folderMode, idleLaunch, vendorDir, gitIgnored };
+  module.exports = { resolve, findApp, folderMode, idleLaunch, vendorDir, gitIgnored };
 } else {
   let data = "";
   process.stdin.setEncoding("utf8");
@@ -277,24 +300,27 @@ function resolveSymfony(input, env, mode) {
   const root = input.root || process.cwd(); // index: the plugin runs it in the folder
   const settings = Object.assign({}, input.settings || {});
   const opt = (k, d) => (settings[k] === undefined || settings[k] === null || settings[k] === "" ? d : settings[k]);
-  if (mode === "detect") return { project: symfonyProject(root) };
+  const app = UPSTREAM.findApp(root, symfonyProject);
+  if (mode === "detect") return { project: app !== null, app: app || "" };
   const active = UPSTREAM.folderMode(root, settings, PLUGIN_NAME);
   if (active === "off") return mode === "index" ? { command: process.execPath, args: ["-e", ""] } : UPSTREAM.idleLaunch();
-  if (active === "automatic" && !symfonyProject(root)) return resolveOther(root, settings, env, mode);
+  if (active === "automatic" && app === null) return resolveOther(root, settings, env, mode);
+  // The application's folder is what is indexed, and where the storage folder is.
+  const folder = app ? path.join(root, app) : root;
   settings.storagePath = opt("storagePath", ".mayoi/" + PLUGIN_NAME);
-  const storage = path.resolve(root, settings.storagePath);
+  const storage = path.resolve(folder, settings.storagePath);
   fs.mkdirSync(storage, { recursive: true });
   const file = serverFile(storage);
   // A small young generation: the index is read once and kept, and with the default the
   // heap grows to three times what it holds (about 100 MB less memory per server). The
   // server collects once what reading the files left behind (gc).
-  const args = ["--max-semi-space-size=4", "--expose-gc", file, mode, root];
+  const args = ["--max-semi-space-size=4", "--expose-gc", file, mode, folder];
   if (mode !== "php") {
-    if (opt("autoExcludeCache", true)) addCacheExclude(root, storage);
+    if (opt("autoExcludeCache", true)) addCacheExclude(folder, storage);
     const launch = { command: process.execPath, args, env: { TABHAN_PLUGIN: PLUGIN_NAME } };
     return launch;
   }
-  const up = UPSTREAM.resolve({ root, settings }, env);
+  const up = UPSTREAM.resolve({ root: folder, settings }, env);
   // Intelephense missing: hand Mayoi its name so that it shows the install hint.
   if (!path.isAbsolute(up.command)) return up;
   const launchEnv = Object.assign({}, up.env || {});

@@ -3,6 +3,7 @@
 // leaves out when Git ignores it.
 import { commands, events, process, settings, storage, window, workspace } from "mayoi";
 import { chosen } from "./active.mjs";
+import { appDirs } from "./apps.mjs";
 import { HANDED, handOff } from "./handoff.mjs";
 import { PREFIX } from "./id.mjs";
 import { LIST_NODE, LIST_SCRIPT, excludeEre, fileItems, parseListing, remember, vendorDir } from "./files.mjs";
@@ -27,7 +28,10 @@ const vendors = new Map<string, Promise<string>>(); // folder -> its vendor dire
 function vendorOf(root: string) {
   let v = vendors.get(root);
   if (!v) {
-    v = workspace.readFile(root + "/composer.json").then(vendorDir, () => "vendor");
+    v = appDirs(workspace, root, "composer.json").then((dirs: string[]) => {
+      const app = dirs.length && dirs[0] ? dirs[0] + "/" : "";
+      return workspace.readFile(root + "/" + app + "composer.json").then((text: string) => app + vendorDir(text), () => app + "vendor");
+    });
     vendors.set(root, v);
   }
   return v;
@@ -105,8 +109,10 @@ export async function activeMode(root: string): Promise<string> {
 // project, or a folder where a PHP file was opened. A plugin built on this one sets its own, as it loads.
 let detect = async (root: string, language: string) =>
   language === "php" || openedLanguages(root).has("php") || (await composerProject(root));
-export function onlyIn(test: (root: string, language: string) => Promise<boolean>) {
+let need = "a PHP project: a composer.json, or a PHP file opened";
+export function onlyIn(test: (root: string, language: string) => Promise<boolean>, what: string) {
   detect = test;
+  need = what;
 }
 export async function applies(root: string, language: string) {
   const mode = await activeMode(root);
@@ -114,6 +120,12 @@ export async function applies(root: string, language: string) {
 }
 
 // Whether root has the plugin off, after saying so: what is the command asked for.
+export async function refused(root: string, what: string) {
+  if (await off(root, what)) return true;
+  if (await applies(root, "")) return false;
+  await window.notify(what + " needs " + need + ".");
+  return true;
+}
 export async function off(root: string, what: string) {
   if ((await activeMode(root)) !== "off") return false;
   await window.notify(what + " is off in this folder: the setting plugins." + PREFIX + ".active is \"off\".");
@@ -177,6 +189,7 @@ async function openFileKey(arg?: string) {
   const mine = !!root && (await applies(root, ""));
   if (arg === HANDED && !mine) return false;
   if (arg !== HANDED && root && !mine && (await handOff(commands, PREFIX, [".openFile"]))) return true;
+  if (root && (await refused(root, "Open File"))) return true;
   await openFile();
   return true;
 }
@@ -185,11 +198,14 @@ export const openFileCommand = commands.register(PREFIX + ".openFile", openFileK
 // Lists the folder's files again, now, vendor directory included. Exported like openFile.
 export async function refreshFiles() {
   const root = await workspace.root();
-  if (!root || (await off(root, "Refresh File List"))) return;
+  if (!root) return;
   vendors.delete(root);
   await window.progress("Listing the folder's files…", () => loadOnce(root, true));
 }
-export const refreshFilesCommand = commands.register(PREFIX + ".refreshFiles", refreshFiles);
+export const refreshFilesCommand = commands.register(PREFIX + ".refreshFiles", async () => {
+  const root = await workspace.root();
+  if (root && !(await refused(root, "Refresh File List"))) await refreshFiles();
+});
 
 // ---- The programs the plugin needs on the folder's machine ----
 
@@ -291,17 +307,21 @@ async function check(ask: boolean, language: string) {
 }
 export const installServersCommand = commands.register(PREFIX + ".installServers", async () => {
   const root = await workspace.root();
-  if (root && (await off(root, "Install Missing Language Servers"))) return;
+  if (root && (await refused(root, "Install Missing Language Servers"))) return;
   await checkPrograms(true);
 });
 
 // Whether the folder is a Composer project (it has a composer.json): only there the plugin looks
 // for its programs and lists the files before it is asked to. Exported for plugins built on this one.
 const composer = new Map<string, Promise<boolean>>();
+// composer.json saved: the folder may have become a project, or stopped being one.
+events.on("editor.didSave", async (e) => {
+  if (e.path && e.path.endsWith("/composer.json")) composer.clear();
+});
 export function composerProject(root: string): Promise<boolean> {
   let c = composer.get(root);
   if (!c) {
-    c = workspace.stat(root + "/composer.json").then((s) => !!s, () => false);
+    c = appDirs(workspace, root, "composer.json").then((dirs: string[]) => dirs.length > 0);
     composer.set(root, c);
   }
   return c;

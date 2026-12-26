@@ -41,6 +41,28 @@ function vendorDir(root, env) {
   return "vendor";
 }
 
+// The folder of the project below root: root itself, else the first subfolder, two deep at most, that test takes
+// ("" for root, null for none). Installed packages and build output are not looked into.
+function findApp(root, test) {
+  let level = [""];
+  for (let depth = 0; depth <= 2; depth++) {
+    const found = level.find((dir) => test(path.join(root, dir)));
+    if (found !== undefined) return found;
+    const next = [];
+    for (const dir of depth < 2 ? level : []) {
+      let entries = [];
+      try { entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true }); } catch (e) { /* unreadable */ }
+      for (const e of entries) {
+        if (e.isDirectory() && !e.name.startsWith(".") && !["node_modules", "vendor", "var", "public"].includes(e.name)) {
+          next.push(dir ? dir + "/" + e.name : e.name);
+        }
+      }
+    }
+    level = next.sort();
+  }
+  return null;
+}
+
 function isAncestorOrSame(dir, sub) {
   return sub === dir || sub.startsWith(dir + "/");
 }
@@ -159,7 +181,8 @@ function resolve(input, env) {
 
   let exclude = DEFAULT_EXCLUDES.slice();
   if (opt("useGitignore", true)) {
-    const vendor = vendorDir(root, env);
+    const app = findApp(root, (dir) => fs.existsSync(path.join(dir, "composer.json"))) || "";
+    const vendor = path.join(app, vendorDir(path.join(root, app), env));
     const ignored = gitIgnored(root, vendor);
     const rels = ignored === null ? NO_GIT_EXCLUDES : ignored.slice(0, MAX_GIT_EXCLUDES);
     exclude = exclude.concat(rels.map((r) => toGlob(root, r)));
@@ -182,7 +205,7 @@ function resolve(input, env) {
 }
 
 if (require.main !== module && __filename !== "[eval]") {
-  module.exports = { resolve, folderMode, idleLaunch, vendorDir, gitIgnored };
+  module.exports = { resolve, findApp, folderMode, idleLaunch, vendorDir, gitIgnored };
 } else {
   let data = "";
   process.stdin.setEncoding("utf8");

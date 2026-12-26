@@ -27,7 +27,7 @@ installed, and **Rebuild Index** rebuilds in every plugin the folder is for.
 The plugin works in a folder that has a `composer.json` at its root which requires Oro or Symfony (or a bundle), is a
 bundle, or has `config/bundles.php` or `app/AppKernel.php` beside it. In any other folder nothing is indexed, asked or
 written in it, and the commands say why. PHP files there still get Intelephense, as Mayoi runs one server per
-language. An application in a subfolder counts when that subfolder is the folder you open.
+language. An application in a subfolder (two deep at most, not in `vendor` or `node_modules`) counts: it is what is indexed.
 
 By default (`automatic`) the plugin decides by itself and needs no file. To override it for one folder, put this in
 its `.mayoi/settings.json` (`"on"` or `"off"`):

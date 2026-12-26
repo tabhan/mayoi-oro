@@ -74,24 +74,27 @@ function resolveSymfony(input, env, mode) {
   const root = input.root || process.cwd(); // index: the plugin runs it in the folder
   const settings = Object.assign({}, input.settings || {});
   const opt = (k, d) => (settings[k] === undefined || settings[k] === null || settings[k] === "" ? d : settings[k]);
-  if (mode === "detect") return { project: symfonyProject(root) };
+  const app = UPSTREAM.findApp(root, symfonyProject);
+  if (mode === "detect") return { project: app !== null, app: app || "" };
   const active = UPSTREAM.folderMode(root, settings, PLUGIN_NAME);
   if (active === "off") return mode === "index" ? { command: process.execPath, args: ["-e", ""] } : UPSTREAM.idleLaunch();
-  if (active === "automatic" && !symfonyProject(root)) return resolveOther(root, settings, env, mode);
+  if (active === "automatic" && app === null) return resolveOther(root, settings, env, mode);
+  // The application's folder is what is indexed, and where the storage folder is.
+  const folder = app ? path.join(root, app) : root;
   settings.storagePath = opt("storagePath", ".mayoi/" + PLUGIN_NAME);
-  const storage = path.resolve(root, settings.storagePath);
+  const storage = path.resolve(folder, settings.storagePath);
   fs.mkdirSync(storage, { recursive: true });
   const file = serverFile(storage);
   // A small young generation: the index is read once and kept, and with the default the
   // heap grows to three times what it holds (about 100 MB less memory per server). The
   // server collects once what reading the files left behind (gc).
-  const args = ["--max-semi-space-size=4", "--expose-gc", file, mode, root];
+  const args = ["--max-semi-space-size=4", "--expose-gc", file, mode, folder];
   if (mode !== "php") {
-    if (opt("autoExcludeCache", true)) addCacheExclude(root, storage);
+    if (opt("autoExcludeCache", true)) addCacheExclude(folder, storage);
     const launch = { command: process.execPath, args, env: { TABHAN_PLUGIN: PLUGIN_NAME } };
     return launch;
   }
-  const up = UPSTREAM.resolve({ root, settings }, env);
+  const up = UPSTREAM.resolve({ root: folder, settings }, env);
   // Intelephense missing: hand Mayoi its name so that it shows the install hint.
   if (!path.isAbsolute(up.command)) return up;
   const launchEnv = Object.assign({}, up.env || {});
