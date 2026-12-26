@@ -120,13 +120,6 @@
         "description": "Glob patterns (relative to the folder) left out of Open File, such as public/media or vendor/**/docs"
       }
     },
-    "iconThemes": [
-      {
-        "id": "tabhan-oro.icons",
-        "label": "Mayoi + PHP",
-        "path": "icons/theme.json"
-      }
-    ],
     "languageServers": [
       {
         "id": "tabhan-oro.php",

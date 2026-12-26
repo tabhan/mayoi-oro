@@ -44,7 +44,7 @@ follow it. The plugin reads this file itself, in SSH folders too.
 
 ### Prerequisites
 
-- Mayoi 0.23.0 or later. The PHP file icon needs a Mayoi release after 0.23.6; older versions ignore it.
+- Mayoi 0.23.0 or later.
 - Node.js 18 or later. It does not have to be on the editor's `PATH`: the plugin also finds nvm (default alias),
   volta, fnm and asdf installs. On **Windows** (local folders) it must be on the `PATH` as `node`, which the Node
   installer and nvm-windows do; the plugin also tries nvm-windows' and the installer's folders for its own commands.
@@ -1319,13 +1319,6 @@ then from `config.vendor-dir` in `composer.json` (or in the file `COMPOSER` poin
 
 The excludes are worked out when the server starts. After you change `.gitignore` or the exclude settings, restart
 the server from **Plugins → Show Language Servers**.
-
-### PHP file icon
-
-Mayoi's built-in file icons have none for PHP. The plugin brings a file icon theme, **Mayoi + PHP**, that gives
-`.php` files a purple code icon and leaves every other file and folder with Mayoi's own icons. Choose it under
-**View → Theme → File Icon Theme**. It needs a Mayoi release after 0.23.6. Only one icon theme is active at a
-time, so with another theme (such as Material Icon Theme) you get that theme's PHP icon instead.
 
 ## How indexing works
 
