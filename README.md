@@ -8,6 +8,14 @@ It includes everything of [tabhan-php](https://github.com/tabhan/mayoi-php), fro
 **this plugin alone, not together with tabhan-php**. Mayoi runs one language server per language, and both plugins
 bring one for PHP.
 
+## Only in Symfony projects
+
+The plugin works in a folder that has a `composer.json` at its root which requires Symfony (or a bundle), is a bundle,
+or has `config/bundles.php` or `app/AppKernel.php` beside it. In any other folder nothing is indexed, asked or written
+in it, and the commands say why. PHP files there still get Intelephense, as Mayoi runs one server per language. An
+application in a subfolder counts when that subfolder is the folder you open. After adding Symfony to a folder, restart
+its language servers (**Plugins → Show Language Servers**) or reopen it.
+
 ## Features
 
 ### PHP (Intelephense)

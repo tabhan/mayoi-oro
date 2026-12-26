@@ -19,6 +19,11 @@ Symfony features, so users install this plugin alone, never together with tabhan
 
 ## Scope
 
+- Only in Symfony projects (decided 2026-12-26): activation is `workspaceContains:/composer.json`, never
+  `onStartup`, and `symfonyProject` (`src/symfony.js`, one test for the servers and, through the resolver's mode
+  `detect`, for the plugin) decides the rest. Elsewhere the yaml, xml, twig (and a fork's other) servers idle, `php`
+  is plain Intelephense with its cache outside the folder, nothing is asked or written, and the commands say why.
+  Mayoi starts a server for any file of its language whatever the activation is, so the resolver must hold this.
 - Twig: register the language (`.twig`, `.html.twig`) with highlighting and comments if Mayoi lacks it; consider a
   Twig language server if a free one fits.
 - Service config navigation in YAML, XML and PHP config files (decided 2026-11-30): class name or service id →

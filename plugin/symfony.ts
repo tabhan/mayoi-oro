@@ -1,5 +1,5 @@
 // Symfony commands, on top of tabhan-php's (./main.ts). Ids use PREFIX (./id.mjs).
-import { openedLanguages, refreshFiles, runner } from "./main.ts";
+import { onlyIn, openedLanguages, refreshFiles, runner } from "./main.ts";
 import { commands, editor, process, settings, window, workspace } from "mayoi";
 import { PREFIX } from "./id.mjs";
 import { RESOLVER, resolverArgs } from "./launch.mjs";
@@ -21,11 +21,36 @@ export const serverLanguages = ["php", "yaml", "xml", "twig"];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const message = (e: unknown) => String(e instanceof Error ? e.message : e);
 
+// Whether root is a Symfony project, as the servers' resolver tells on the folder's machine; null when it
+// could not be asked (no node, a lost connection). The answer is kept; again asks once more.
+const projects = new Map<string, Promise<boolean | null>>();
+export function symfonyProject(root: string, again = false): Promise<boolean | null> {
+  let p = again ? undefined : projects.get(root);
+  if (!p) {
+    p = runner.parts(resolverArgs("detect"), RESOLVER, ["detect"], { cwd: root, timeout: 60000 }, "{}")
+      .then((r: { code: number; stdout: string }) => (r.code === 0 ? !!JSON.parse(r.stdout).project : null))
+      .catch(() => null)
+      .then((answer: boolean | null) => {
+        if (answer === null) projects.delete(root);
+        return answer;
+      });
+    projects.set(root, p!);
+  }
+  return p!;
+}
+// Outside a Symfony project the plugin does nothing unasked: nothing noted, looked for or listed.
+onlyIn(async (root: string) => (await symfonyProject(root)) === true);
+
 // The storage folder, where the language servers write the index files the commands read
 // (routes.json, classes.json): {root, dir}, or null after saying why there is none.
 export async function storageDir(what: string): Promise<Place | null> {
   const root = await workspace.root();
   if (!root) return null;
+  // A folder that was none when last asked may have become one.
+  if ((await symfonyProject(root)) === false && (await symfonyProject(root, true)) === false) {
+    await window.notify(what + " needs a Symfony project: a composer.json that requires Symfony, at the folder's root.");
+    return null;
+  }
   const storage = settings.get<string>("storagePath") || ".mayoi/" + PREFIX;
   if (storage.startsWith("/") && (await workspace.isRemote())) {
     await window.notify(what + " needs a storagePath relative to the project in SSH folders.");

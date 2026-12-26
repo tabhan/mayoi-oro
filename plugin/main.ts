@@ -90,6 +90,13 @@ function recent(root: string): string[] {
   return r;
 }
 
+// Where the plugin does anything unasked (notes files, looks for programs, lists): everywhere here.
+// A plugin built on this one narrows it to its own projects, as it loads.
+let applies = async (root: string) => true;
+export function onlyIn(test: (root: string) => Promise<boolean>) {
+  applies = test;
+}
+
 // The languages of the files opened in each folder since the plugin started: a language server
 // runs for a language once a file of it was opened. Exported for plugins built on this one.
 const opened = new Map<string, Set<string>>();
@@ -102,7 +109,7 @@ export function openedLanguages(root: string): Set<string> {
 for (const name of ["editor.open", "editor.focus"] as const) {
   events.on(name, async (e) => {
     const root = await workspace.root();
-    if (!root) return;
+    if (!root || !(await applies(root))) return;
     if (e.language && !openedLanguages(root).has(e.language)) {
       openedLanguages(root).add(e.language);
       checkPrograms(false, e.language);
@@ -268,7 +275,7 @@ export function composerProject(root: string): Promise<boolean> {
 // lists the files, so that the first Open File has them.
 async function folderOpened() {
   const root = await workspace.root();
-  if (!root) return;
+  if (!root || !(await applies(root))) return;
   try {
     for (const d of await workspace.documents()) if (d.language) openedLanguages(root).add(d.language);
   } catch (e) { /* none open */ }

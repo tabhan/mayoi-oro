@@ -1,10 +1,11 @@
 // Mayoi language-server resolver of the plugin (PLUGIN_NAME), run as
-// `node -e <this> <yaml|xml|twig|php|html|index>` by src/launch.sh on the folder's machine.
+// `node -e <this> <yaml|xml|twig|php|html|index|detect>` by src/launch.sh on the folder's machine.
 // scripts/build.mjs prepends tabhan-php's src/resolve.js as UPSTREAM and sets
 // SERVER to the bundled src/server (brotli, base64). Reads {root, settings} on
 // stdin and prints one JSON launch description. Must not contain a dollar sign
 // followed by a brace: Mayoi would substitute it as a setting reference.
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const cp = require("child_process");
 const zlib = require("zlib");
@@ -47,10 +48,55 @@ function serverFile(storage) {
   return file;
 }
 
+// Whether the folder is a Symfony project (one built on Symfony included): a composer.json at its root that
+// requires the framework or a bundle, or is a bundle, or a kernel's bundle list beside it. Only there the
+// servers index and write; the plugin's commands ask through the mode "detect".
+function symfonyProject(root) {
+  let c;
+  try { c = JSON.parse(fs.readFileSync(path.join(root, "composer.json"), "utf8")) || {}; } catch (e) { return false; }
+  const needs = Object.keys(Object.assign({}, c.require, c["require-dev"]));
+  const framework = /^(symfony\/(symfony|framework-bundle|http-kernel|dependency-injection|routing)$|oro\/|[^/]+\/.+-bundle$)/;
+  return c.type === "symfony-bundle" || /^(symfony\/symfony$|oro\/)/.test(c.name || "") || needs.some((n) => framework.test(n))
+    || ["config/bundles.php", "app/AppKernel.php"].some((f) => fs.existsSync(path.join(root, f)));
+}
+
+// A language server that knows nothing, for the other folders: Mayoi starts a server for every file of its
+// language, and reports one that does not start.
+function idle() {
+  let buffer = Buffer.alloc(0);
+  process.stdin.on("data", (data) => {
+    buffer = Buffer.concat([buffer, data]);
+    for (;;) {
+      const head = buffer.indexOf("\r\n\r\n");
+      if (head < 0) return;
+      const end = head + 4 + Number(/Content-Length: *([0-9]+)/i.exec(buffer.subarray(0, head).toString())[1]);
+      if (buffer.length < end) return;
+      const message = JSON.parse(buffer.subarray(head + 4, end).toString());
+      buffer = buffer.subarray(end);
+      if (message.method === "exit") process.exit(0);
+      if (message.id === undefined || !message.method) continue;
+      const body = JSON.stringify({ jsonrpc: "2.0", id: message.id, result: message.method === "initialize" ? { capabilities: {} } : null });
+      process.stdout.write("Content-Length: " + Buffer.byteLength(body) + "\r\n\r\n" + body);
+    }
+  });
+}
+
+// Outside a Symfony project: PHP files keep Intelephense alone, with its own cache outside the folder
+// (the storage folder given to UPSTREAM exists already, and is taken out again); the other servers idle.
+function resolveOther(root, settings, env, mode) {
+  if (mode === "index") return { command: process.execPath, args: ["-e", ""] };
+  if (mode !== "php") return { command: process.execPath, args: ["-e", "(" + idle + ")()"] };
+  const up = UPSTREAM.resolve({ root, settings: Object.assign({}, settings, { storagePath: os.tmpdir(), autoExcludeCache: false }) }, env);
+  if (up.initializationOptions) delete up.initializationOptions.storagePath;
+  return up;
+}
+
 function resolveSymfony(input, env, mode) {
   const root = input.root || process.cwd(); // index: the plugin runs it in the folder
   const settings = Object.assign({}, input.settings || {});
   const opt = (k, d) => (settings[k] === undefined || settings[k] === null || settings[k] === "" ? d : settings[k]);
+  if (mode === "detect") return { project: symfonyProject(root) };
+  if (!symfonyProject(root)) return resolveOther(root, settings, env, mode);
   settings.storagePath = opt("storagePath", ".mayoi/" + PLUGIN_NAME);
   const storage = path.resolve(root, settings.storagePath);
   fs.mkdirSync(storage, { recursive: true });
